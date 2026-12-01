@@ -1,13 +1,13 @@
 # BIEL Mobile App
 
-Expo (SDK 55) app using [Expo Router](https://docs.expo.dev/router/introduction/) with routes in `src/app/`.
+Expo (SDK 58) app using [Expo Router](https://docs.expo.dev/router/introduction/) with routes in `src/app/`.
 
 ## Prerequisites
 
 - [Node.js](https://nodejs.org/)
 - [pnpm](https://pnpm.io/)
 - [Android platform tools](https://developer.android.com/tools/releases/platform-tools) (`adb` on your PATH)
-- [Expo Go](https://expo.dev/go) on your Android device (for development without a custom dev build)
+- [Android Studio](https://developer.android.com/studio) with the Android SDK and a JDK (to build the app)
 
 ## Install dependencies
 
@@ -17,45 +17,29 @@ pnpm install
 
 ## Run on Android (USB device)
 
-Use this flow when your phone is connected over USB and you develop with **Expo Go**.
+Use this flow when your phone is connected over USB with USB debugging turned on.
 
-### 1. Connect the device and forward Metro’s port
+### 1. Check the device is connected
 
 ```bash
 adb devices
-adb reverse tcp:8081 tcp:8081
 ```
 
-`adb reverse` lets the phone reach Metro on your PC at `127.0.0.1:8081`. Run it again after unplugging the device or rebooting the phone.
+The phone should be listed as `device`, not `unauthorized`.
 
-Verify the forward is active:
+### 2. Build, install and launch the app
 
 ```bash
-adb reverse --list
+pnpm android:usb
 ```
 
-You should see `tcp:8081 tcp:8081`.
+This runs `adb reverse tcp:8081 tcp:8081` so the phone can reach Metro on your PC at `localhost:8081`, then
+`expo run:android` with `REACT_NATIVE_PACKAGER_HOSTNAME=localhost` so the app opens Metro at `localhost`.
 
-### 2. Start Metro and open the app on Android
+Without these, the app opens Metro at your PC's LAN address (`http://192.168.x.x:8081`). If the phone can't reach that
+address, it sits on a white screen for minutes and then shows `Failed to connect to /192.168.x.x:8081`.
 
-```bash
-pnpm start --android --localhost
-```
-
-**Use `--localhost`** for USB development. The terminal should show a URL like `exp://127.0.0.1:8081`, not a LAN address such as `exp://192.168.x.x:8081`.
-
-### 3. Wait for the first bundle
-
-The first Android bundle often takes **20–35 seconds**. Expo Go shows a spinner until Metro logs something like:
-
-```text
-Android Bundled ... node_modules/expo-router/entry.js
-```
-
-Later reloads are much faster. This is normal, not necessarily a hang.
-
-### 4. Reload after code changes
+### 3. Reload after code changes
 
 - Shake the device → **Reload**, or
 - Press `r` in the Metro terminal
-
