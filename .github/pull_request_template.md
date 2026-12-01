@@ -4,14 +4,22 @@
 - **Problem or goal:** for a bug, what the user sees and on which platform; for a feature or chore, what we want and who it's for.
 - **Cause:** bugs only. What actually goes wrong; point to the evidence (log line, code path).
 - **Change:** what this PR does, in one or two lines.
-- **Why this approach:** what makes it the right place or tool.
 - **What it is:** size, files or modules, the API it adds, platforms it affects.
 
-## Alternatives considered
+## Why this approach
 
-<!-- Optional. -->
+<!-- Optional. Skip it when the fix or feature is the obvious one. Fill it in when there was a real choice to make. -->
 
-- **<Option>:** why it wasn't chosen. Include the strongest counter-option, not only easy ones.
+- **Why here:** what makes it the right place or tool.
+- **<Option not taken>:** why it wasn't chosen. Include the strongest counter-option, not only easy ones.
+
+## Blast radius
+
+<!-- Optional. Fill it in when a mistake here could reach users beyond the change itself. -->
+
+- **What could break:** screens, flows or data that depend on this change, beyond the one it targets.
+- **Who is affected:** platforms, app versions, languages, or users with existing downloads or saved data.
+- **How to back out:** revert, config or server change, or a new store release.
 
 ## Costs
 
