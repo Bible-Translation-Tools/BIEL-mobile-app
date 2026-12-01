@@ -211,6 +211,7 @@ export const BOOKS_FOR_LANGUAGE_QUERY = `
       where: {
         is_whole_book: { _eq: true }
         rendered_content: {
+          file_type: { _eq: "json" }
           content: {
             language: { ietf_code: { _eq: $languageCode } }
             wa_content_metadata: {
