@@ -1,15 +1,10 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-  StyleSheet,
-  View,
-} from 'react-native';
-import Animated from 'react-native-reanimated';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedReaction } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { AudioOnlyChapterScreen } from '@/components/reading/audio-only-chapter-screen';
 import { AudioPlayButton } from '@/components/reading/audio-play-button';
@@ -118,11 +113,15 @@ export default function ReadingScreen() {
     currentPlayingChapterRef.current = currentPlayingChapter;
   }, [currentPlayingChapter]);
 
-  const focus = useChapterFocusScroll({
-    chapterWindow,
-    setActiveChapter,
-    bottomInsetRef: audioPanelHeightRef,
-  });
+  const focus = useChapterFocusScroll({ chapterWindow, setActiveChapter });
+
+  const { liveOffset } = focus;
+  useAnimatedReaction(
+    () => liveOffset.get() > ReadingLayout.toolbarTitleScrollThreshold,
+    (pastTitle, previous) => {
+      if (pastTitle !== previous) scheduleOnRN(setIsPastTitle, pastTitle);
+    },
+  );
 
   const scrollRetryCountRef = useRef(0);
   const prevPlayingChapterRef = useRef<number | null>(null);
@@ -149,7 +148,7 @@ export default function ReadingScreen() {
     scrollRetryCountRef.current = 0;
 
     const verseAbsoluteY = chapterSpan.top + verseY;
-    const currentScroll = focus.scrollYRef.current;
+    const currentScroll = liveOffset.get();
     const TOP_PAD = 60;
     const PANEL_BUFFER = 150;
     const bottomPad = audioPanelHeightRef.current + PANEL_BUFFER;
@@ -184,11 +183,6 @@ export default function ReadingScreen() {
     setCurrentPlayingVerse(null);
     setCurrentPlayingChapter(null);
   }, [languageCode, bookSlug, chapterNumber, openAudio, resumedPlaybackChapter]);
-
-  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    focus.onScroll(event);
-    setIsPastTitle(event.nativeEvent.contentOffset.y > ReadingLayout.toolbarTitleScrollThreshold);
-  };
 
   const onPlayingVerseChange = useEffectEvent(() => {
     const chapterChanged = prevPlayingChapterRef.current !== currentPlayingChapter;
@@ -326,16 +320,12 @@ export default function ReadingScreen() {
         ) : chapterWindow ? (
           <Animated.ScrollView
             ref={focus.scrollRef}
-            scrollViewOffset={focus.liveOffset}
             style={styles.list}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
             maintainVisibleContentPosition={focus.maintainVisibleContentPosition}
-            onScroll={onScroll}
+            onScroll={focus.scrollHandler}
             scrollEventThrottle={16}
-            onScrollBeginDrag={focus.onScrollBeginDrag}
-            onScrollEndDrag={focus.onScrollEndDrag}
-            onMomentumScrollEnd={focus.onMomentumScrollEnd}
             onLayout={focus.onViewportLayout}>
             {focus.mountedChapters.map((item, index) => (
               <ChapterItem
@@ -374,6 +364,7 @@ export default function ReadingScreen() {
             onCurrentChapterChange={setCurrentPlayingChapter}
             onPanelHeightChange={(height) => {
               audioPanelHeightRef.current = height;
+              focus.setBottomInset(height);
               if (height > 0) scrollToPlayingVerse();
             }}
             onPanelOpenChange={(open) => {
