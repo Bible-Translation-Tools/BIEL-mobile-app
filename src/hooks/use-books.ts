@@ -1,3 +1,4 @@
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -14,6 +15,10 @@ export type BookDownloadStatusChange = {
   kind?: 'scripture' | 'audio';
 };
 
+function toSlugSet(slugs: string[]): Set<string> {
+  return new Set(slugs.map((slug) => slug.toUpperCase()));
+}
+
 async function getDownloadStatusSets(languageCode: string) {
   const [{ scripture: downloadedSlugs, audio: audioDownloadedSlugs }, audioBooks] =
     await Promise.all([
@@ -22,8 +27,8 @@ async function getDownloadStatusSets(languageCode: string) {
     ]);
 
   return {
-    downloadedSet: new Set(downloadedSlugs.map((slug) => slug.toUpperCase())),
-    audioDownloadedSet: new Set(audioDownloadedSlugs.map((slug) => slug.toUpperCase())),
+    downloadedSet: toSlugSet(downloadedSlugs),
+    audioDownloadedSet: toSlugSet(audioDownloadedSlugs),
     audioAvailableSet: audioBooks
       ? new Set(audioBooks.map((book) => book.bookSlug.toUpperCase()))
       : null,
@@ -139,6 +144,25 @@ export function useBooks(languageCode: string | undefined) {
   useEffect(() => {
     refetch();
   }, [refetch]);
+
+  // Other screens (Downloads Library, reader) add and delete downloads while this one stays
+  // mounted underneath, so re-read the local download state whenever it comes back into view.
+  useFocusEffect(
+    useCallback(() => {
+      if (!languageCode) return;
+
+      let cancelled = false;
+      void loadDownloadedBookSlugsByKind(languageCode).then(({ scripture, audio }) => {
+        if (cancelled) return;
+        setBooks((current) =>
+          mapBooksWithDownloadStatus(current, toSlugSet(scripture), toSlugSet(audio), null),
+        );
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [languageCode]),
+  );
 
   // Offline the list may hold only downloaded books; fetch the full one once back online.
   useOnReconnect(refetch);
