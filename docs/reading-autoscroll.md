@@ -28,7 +28,7 @@ flowchart LR
 | File | Role |
 |------|------|
 | `src/app/read.tsx` | Owns `scrollToPlayingVerse`, the chapter `ScrollView`, and when scroll runs |
-| `src/hooks/use-chapter-focus-scroll.ts` | Chapter spans, rest bands, the scroll ref and `scrollYRef` / `viewportHeightRef` |
+| `src/hooks/use-chapter-focus-scroll.ts` | Chapter spans, rest bands, the scroll ref, `liveOffset`, and `viewportHeightRef` |
 | `src/components/reading/chapter-item.tsx` | Measures verse Y positions and reports them via `onVerseLayout` |
 | `src/components/reading/audio-play-button.tsx` | Drives `onCurrentVerseChange`, `onCurrentChapterChange`, panel height |
 
@@ -85,7 +85,7 @@ If any of these is missing, retry up to **3** times on the next animation frame 
 
 ### 3. Visible band
 
-Tracked on scroll via `scrollYRef` and `viewportHeightRef` (from the `ScrollView` `onLayout`):
+Tracked on scroll via the `liveOffset` shared value and `viewportHeightRef` (from the `ScrollView` `onLayout`):
 
 | Constant | Value | Meaning |
 |----------|-------|---------|
@@ -119,7 +119,7 @@ The target places the verse near the top safe area, not centered, and is clamped
 | Verse or chapter layouts updated for playing chapter | `rescrollIfPlaying` from `handleVerseLayout` and the chapter's `onLayout` |
 | Audio panel height changes | `AudioPlayButton` `onPanelHeightChange` |
 
-`onScroll` updates `scrollYRef` only; it does not trigger auto-scroll by itself.
+The scroll handler updates `liveOffset` only. It does not trigger auto-scroll by itself.
 
 ## Initial chapter scroll (separate from audio)
 
