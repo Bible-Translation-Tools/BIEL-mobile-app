@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { getChaptersForBook } from '@/features/catalog';
@@ -6,20 +6,72 @@ import { isChapterAudioDownloaded } from '@/features/downloads';
 import { getChapterContent } from '@/features/reading';
 import type { ChapterContent } from '@/types/reading';
 
-const SCROLL_LOAD_THRESHOLD = 240;
-const SCROLL_UP_DELTA = 8;
+/** The chapter being read and the neighbors mounted around it. Nothing else stays mounted. */
+export type ChapterWindow = {
+  prev: ChapterContent | null;
+  active: ChapterContent;
+  next: ChapterContent | null;
+};
 
-function getNextChapterNumber(available: number[], after: number): number | null {
-  const index = available.indexOf(after);
-  if (index === -1 || index >= available.length - 1) return null;
-  return available[index + 1] ?? null;
+const NO_CHAPTERS: number[] = [];
+
+/** How many chapters on each side of the active one stay fetched, so moving on is instant. */
+const CACHE_REACH = 2;
+
+function getAdjacentChapter(available: number[], chapter: number, step: -1 | 1): number | null {
+  const index = available.indexOf(chapter);
+  if (index === -1) return null;
+  return available[index + step] ?? null;
 }
 
-function getPreviousChapterNumber(available: number[], before: number): number | null {
-  const index = available.indexOf(before);
-  if (index <= 0) return null;
-  return available[index - 1] ?? null;
+type ChapterCache = ReturnType<typeof createChapterCache>;
+
+function createChapterCache(languageCode: string, bookSlug: string) {
+  const entries = new Map<number, { promise: Promise<ChapterContent>; content?: ChapterContent }>();
+
+  return {
+    load(chapter: number): Promise<ChapterContent> {
+      const cached = entries.get(chapter);
+      if (cached) return cached.promise;
+
+      const entry: { promise: Promise<ChapterContent>; content?: ChapterContent } = {
+        promise: getChapterContent(languageCode, bookSlug, chapter),
+      };
+      entries.set(chapter, entry);
+      entry.promise.then(
+        (content) => {
+          entry.content = content;
+        },
+        () => {
+          if (entries.get(chapter) === entry) entries.delete(chapter);
+        },
+      );
+      return entry.promise;
+    },
+    get(chapter: number | null): ChapterContent | null {
+      return chapter == null ? null : (entries.get(chapter)?.content ?? null);
+    },
+    keepOnly(chapters: Set<number>) {
+      for (const chapter of entries.keys()) {
+        if (!chapters.has(chapter)) entries.delete(chapter);
+      }
+    },
+  };
 }
+
+function windowAround(
+  active: ChapterContent,
+  available: number[],
+  cache: ChapterCache,
+): ChapterWindow {
+  return {
+    prev: cache.get(getAdjacentChapter(available, active.chapter, -1)),
+    active,
+    next: cache.get(getAdjacentChapter(available, active.chapter, 1)),
+  };
+}
+
+type ReaderState = { available: number[]; window: ChapterWindow };
 
 export function useReaderScroll(
   languageCode: string | undefined,
@@ -27,255 +79,129 @@ export function useReaderScroll(
   initialChapter: number | undefined,
 ) {
   const { t } = useTranslation('reading');
-  const [chapters, setChapters] = useState<ChapterContent[]>([]);
-  const [availableChapters, setAvailableChapters] = useState<number[]>([]);
+  const [reader, setReader] = useState<ReaderState | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [loadingPrevious, setLoadingPrevious] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [failedNextChapter, setFailedNextChapter] = useState<number | null>(null);
+  const [failedChapters, setFailedChapters] = useState<ReadonlySet<number>>(new Set());
   const [audioOnlyFallback, setAudioOnlyFallback] = useState(false);
-  const [initialScrollIndex, setInitialScrollIndex] = useState<number | null>(null);
+  const cacheRef = useRef<ChapterCache | null>(null);
+  const requestedChapterRef = useRef<number | null>(null);
 
-  const prefetchNextRef = useRef<{ chapter: number; promise: Promise<ChapterContent> } | null>(
-    null,
-  );
-  const prefetchPrevRef = useRef<{ chapter: number; promise: Promise<ChapterContent> } | null>(
-    null,
-  );
-  const loadingMoreRef = useRef(false);
-  const loadingPreviousRef = useRef(false);
-  const lastScrollYRef = useRef(0);
+  /** Moves the window to `chapter`; a chapter already fetched moves it synchronously. */
+  function setActiveChapter(chapter: number) {
+    const cache = cacheRef.current;
+    if (!cache) return;
+    requestedChapterRef.current = chapter;
 
-  const prefetchChapter = useCallback(
-    (chapter: number, direction: 'next' | 'prev') => {
-      if (!languageCode || !bookSlug) return;
+    const moveTo = (content: ChapterContent) =>
+      setReader((current) =>
+        current == null || current.window.active.chapter === chapter
+          ? current
+          : { ...current, window: windowAround(content, current.available, cache) },
+      );
 
-      const ref = direction === 'next' ? prefetchNextRef : prefetchPrevRef;
-      if (ref.current?.chapter === chapter) return;
-
-      const promise = getChapterContent(languageCode, bookSlug, chapter);
-      ref.current = { chapter, promise };
-      // Attach a handler immediately so a failed prefetch is not an unhandled
-      // rejection (Expo shows those as a bottom toast). loadMore/loadPrevious
-      // still await the same promise and handle the error.
-      void promise.catch(() => {});
-    },
-    [languageCode, bookSlug],
-  );
-
-  const loadInitial = useCallback(async () => {
-    if (!languageCode || !bookSlug || initialChapter == null) return;
-
-    setLoading(true);
-    setError(null);
-    setFailedNextChapter(null);
-    setAudioOnlyFallback(false);
-    setChapters([]);
-    setAvailableChapters([]);
-    setInitialScrollIndex(null);
-    prefetchNextRef.current = null;
-    prefetchPrevRef.current = null;
-    lastScrollYRef.current = 0;
-
-    let numbers: number[] = [];
-
-    try {
-      const chapterList = await getChaptersForBook(languageCode, bookSlug);
-      numbers = chapterList.map((item) => item.number).sort((a, b) => a - b);
-      const previous =
-        initialChapter > 1 ? getPreviousChapterNumber(numbers, initialChapter) : null;
-
-      let initialChapters: ChapterContent[];
-
-      if (previous != null) {
-        const currentContent = await getChapterContent(languageCode, bookSlug, initialChapter);
-
-        let previousContent: ChapterContent | null = null;
-        try {
-          previousContent = await getChapterContent(languageCode, bookSlug, previous);
-        } catch {
-          // Previous chapter may not be available offline when only this chapter was downloaded.
-        }
-
-        if (previousContent != null) {
-          initialChapters = [previousContent, currentContent];
-          setInitialScrollIndex(1);
-
-          const beforePrevious = getPreviousChapterNumber(numbers, previous);
-          if (beforePrevious != null) {
-            prefetchChapter(beforePrevious, 'prev');
-          }
-        } else {
-          initialChapters = [currentContent];
-          setInitialScrollIndex(0);
-        }
-      } else {
-        const currentContent = await getChapterContent(languageCode, bookSlug, initialChapter);
-        initialChapters = [currentContent];
-        setInitialScrollIndex(0);
-      }
-
-      setAvailableChapters(numbers);
-      setChapters(initialChapters);
-
-      const next = getNextChapterNumber(numbers, initialChapter);
-      if (next != null) {
-        prefetchChapter(next, 'next');
-      }
-    } catch (err) {
-      if (
-        initialChapter != null &&
-        (await isChapterAudioDownloaded(languageCode, bookSlug, initialChapter))
-      ) {
-        setAudioOnlyFallback(true);
-        setChapters([]);
-        setError(null);
-        setAvailableChapters(numbers.length > 0 ? numbers : [initialChapter]);
-      } else {
-        setChapters([]);
-        setError(err instanceof Error ? err.message : t('failedToLoadChapter'));
-      }
-    } finally {
-      setLoading(false);
+    const content = cache.get(chapter);
+    if (content) {
+      moveTo(content);
+      return;
     }
-  }, [languageCode, bookSlug, initialChapter, prefetchChapter, t]);
+    cache.load(chapter).then(
+      (loaded) => {
+        if (requestedChapterRef.current === chapter) moveTo(loaded);
+      },
+      () => {},
+    );
+  }
 
   useEffect(() => {
-    loadInitial();
-  }, [loadInitial]);
+    if (!languageCode || !bookSlug || initialChapter == null) return;
+    let cancelled = false;
+    const cache = createChapterCache(languageCode, bookSlug);
+    cacheRef.current = cache;
+    requestedChapterRef.current = initialChapter;
 
-  const hasMore = useMemo(() => {
-    const lastChapter = chapters[chapters.length - 1]?.chapter;
-    if (lastChapter == null) return false;
-    const next = getNextChapterNumber(availableChapters, lastChapter);
-    if (next == null) return false;
-    return failedNextChapter !== next;
-  }, [chapters, availableChapters, failedNextChapter]);
+    void (async () => {
+      setLoading(true);
+      setError(null);
+      setFailedChapters(new Set());
+      setAudioOnlyFallback(false);
+      setReader(null);
 
-  const hasPrevious = useMemo(() => {
-    const firstChapter = chapters[0]?.chapter;
-    if (firstChapter == null) return false;
-    return getPreviousChapterNumber(availableChapters, firstChapter) != null;
-  }, [chapters, availableChapters]);
-
-  const loadMore = useCallback(async () => {
-    if (!languageCode || !bookSlug || loadingMoreRef.current || !hasMore) return;
-
-    const lastChapter = chapters[chapters.length - 1]?.chapter;
-    if (lastChapter == null) return;
-
-    const nextChapter = getNextChapterNumber(availableChapters, lastChapter);
-    if (nextChapter == null) return;
-
-    loadingMoreRef.current = true;
-    setLoadingMore(true);
-
-    try {
-      let content: ChapterContent;
-      if (prefetchNextRef.current?.chapter === nextChapter) {
-        content = await prefetchNextRef.current.promise;
-        prefetchNextRef.current = null;
-      } else {
-        content = await getChapterContent(languageCode, bookSlug, nextChapter);
+      try {
+        const chapterList = await getChaptersForBook(languageCode, bookSlug);
+        const available = chapterList.map((item) => item.number).sort((a, b) => a - b);
+        const previous = getAdjacentChapter(available, initialChapter, -1);
+        const [active] = await Promise.all([
+          cache.load(initialChapter),
+          // The chapter above may be missing offline when only this one was downloaded.
+          previous == null ? null : cache.load(previous).catch(() => null),
+        ]);
+        if (cancelled) return;
+        setReader({ available, window: windowAround(active, available, cache) });
+      } catch (err) {
+        if (cancelled) return;
+        if (await isChapterAudioDownloaded(languageCode, bookSlug, initialChapter)) {
+          setAudioOnlyFallback(true);
+        } else {
+          setError(err instanceof Error ? err.message : t('failedToLoadChapter'));
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
+    })();
 
-      setChapters((prev) => {
-        if (prev.some((item) => item.chapter === nextChapter)) return prev;
-        return [...prev, content];
-      });
+    return () => {
+      cancelled = true;
+    };
+  }, [languageCode, bookSlug, initialChapter, t]);
 
-      const chapterAfterNext = getNextChapterNumber(availableChapters, nextChapter);
-      if (chapterAfterNext != null) {
-        prefetchChapter(chapterAfterNext, 'next');
-      }
-    } catch {
-      setFailedNextChapter(nextChapter);
-    } finally {
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
-    }
-  }, [languageCode, bookSlug, chapters, availableChapters, hasMore, prefetchChapter]);
+  const chapterWindow = reader?.window ?? null;
+  const availableChapters = reader?.available ?? NO_CHAPTERS;
+  const activeChapter = chapterWindow?.active.chapter;
+  const prevChapter =
+    activeChapter == null ? null : getAdjacentChapter(availableChapters, activeChapter, -1);
+  const nextChapter =
+    activeChapter == null ? null : getAdjacentChapter(availableChapters, activeChapter, 1);
 
-  const loadPrevious = useCallback(async () => {
-    if (!languageCode || !bookSlug || loadingPreviousRef.current || !hasPrevious) return;
+  useEffect(() => {
+    const cache = cacheRef.current;
+    if (!cache || activeChapter == null) return;
 
-    const firstChapter = chapters[0]?.chapter;
-    if (firstChapter == null) return;
+    const activeIndex = availableChapters.indexOf(activeChapter);
+    const reach = availableChapters.slice(
+      Math.max(0, activeIndex - CACHE_REACH),
+      activeIndex + CACHE_REACH + 1,
+    );
+    cache.keepOnly(new Set(reach));
 
-    const previousChapter = getPreviousChapterNumber(availableChapters, firstChapter);
-    if (previousChapter == null) return;
+    const fill = (chapter: number | null, slot: 'prev' | 'next') => {
+      if (chapter == null) return;
+      cache.load(chapter).then(
+        (content) =>
+          setReader((current) =>
+            current?.window.active.chapter === activeChapter && current.window[slot] == null
+              ? { ...current, window: { ...current.window, [slot]: content } }
+              : current,
+          ),
+        () => setFailedChapters((failed) => new Set(failed).add(chapter)),
+      );
+    };
+    fill(prevChapter, 'prev');
+    fill(nextChapter, 'next');
+    for (const chapter of reach) cache.load(chapter).catch(() => {});
+  }, [activeChapter, prevChapter, nextChapter, availableChapters]);
 
-    loadingPreviousRef.current = true;
-    setLoadingPrevious(true);
-
-    try {
-      let content: ChapterContent;
-      if (prefetchPrevRef.current?.chapter === previousChapter) {
-        content = await prefetchPrevRef.current.promise;
-        prefetchPrevRef.current = null;
-      } else {
-        content = await getChapterContent(languageCode, bookSlug, previousChapter);
-      }
-
-      setChapters((prev) => {
-        if (prev.some((item) => item.chapter === previousChapter)) return prev;
-        return [content, ...prev];
-      });
-
-      const chapterBeforePrevious = getPreviousChapterNumber(availableChapters, previousChapter);
-      if (chapterBeforePrevious != null) {
-        prefetchChapter(chapterBeforePrevious, 'prev');
-      }
-    } catch {
-      // Keep reading the chapters already loaded if the previous one fails.
-    } finally {
-      loadingPreviousRef.current = false;
-      setLoadingPrevious(false);
-    }
-  }, [languageCode, bookSlug, chapters, availableChapters, hasPrevious, prefetchChapter]);
-
-  function handleScroll(contentOffsetY: number) {
-    const isScrollingUp = contentOffsetY < lastScrollYRef.current - SCROLL_UP_DELTA;
-
-    if (
-      isScrollingUp &&
-      contentOffsetY < SCROLL_LOAD_THRESHOLD &&
-      hasPrevious &&
-      !loadingPreviousRef.current
-    ) {
-      loadPrevious();
-    }
-
-    lastScrollYRef.current = contentOffsetY;
-  }
-
-  function checkFillViewport(viewportHeight: number, contentHeight: number) {
-    if (viewportHeight > 0 && contentHeight > 0 && contentHeight <= viewportHeight + 50) {
-      loadMore();
-    }
-  }
-
-  const clearInitialScrollIndex = useCallback(() => {
-    setInitialScrollIndex(null);
-  }, []);
+  const nextChapterUnavailable = nextChapter != null && failedChapters.has(nextChapter);
 
   return {
-    chapters,
+    chapterWindow,
+    activeChapter,
+    availableChapters,
     loading,
-    loadingMore,
-    loadingPrevious,
+    loadingNext: nextChapter != null && chapterWindow?.next == null && !nextChapterUnavailable,
+    nextChapterUnavailable,
     error,
-    failedNextChapter,
     audioOnlyFallback,
-    hasMore,
-    hasPrevious,
-    loadMore,
-    loadPrevious,
-    handleScroll,
-    checkFillViewport,
-    initialScrollIndex,
-    clearInitialScrollIndex,
-    refetch: loadInitial,
+    setActiveChapter,
   };
 }

@@ -1,6 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  type HostInstance,
   type LayoutChangeEvent,
   Modal,
   Pressable,
@@ -9,6 +8,7 @@ import {
   type TextLayoutEvent,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { ReadingLayout, Typography } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -19,8 +19,10 @@ type ChapterItemProps = {
   bookName: string;
   chapter: ChapterContent;
   isFirst?: boolean;
+  /** The chapter being read; its neighbors fade back. */
+  isActive?: boolean;
   highlightedVerse?: number | null;
-  onRootRef?: (node: HostInstance | null) => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
   onVerseLayout?: (chapterNumber: number, verseToY: Map<number, number>) => void;
   onVersePress?: (verse: number) => void;
 };
@@ -58,12 +60,16 @@ function toSuperscript(value: number): string {
 // parsing line text from onTextLayout.
 const VERSE_NUMBER_MARKER = '⁠';
 
+const NEIGHBOR_OPACITY = 0.35;
+const FADE_TRANSITION = { transitionProperty: 'opacity', transitionDuration: 180 } as const;
+
 export const ChapterItem = memo(function ChapterItem({
   bookName,
   chapter,
   isFirst = false,
+  isActive = true,
   highlightedVerse = null,
-  onRootRef,
+  onLayout,
   onVerseLayout,
   onVersePress,
 }: ChapterItemProps) {
@@ -240,7 +246,13 @@ export const ChapterItem = memo(function ChapterItem({
   );
 
   return (
-    <View ref={onRootRef} style={[styles.chapterBlock, !isFirst && styles.chapterBlockSpaced]}>
+    <Animated.View
+      onLayout={onLayout}
+      style={[
+        styles.chapterBlock,
+        !isFirst && styles.chapterBlockSpaced,
+        { opacity: isActive ? 1 : NEIGHBOR_OPACITY, ...FADE_TRANSITION },
+      ]}>
       <Text style={[styles.chapterTitle, { color: theme.text }]}>
         {bookName} {chapter.chapter}
       </Text>
@@ -310,7 +322,7 @@ export const ChapterItem = memo(function ChapterItem({
           </Pressable>
         </Pressable>
       </Modal>
-    </View>
+    </Animated.View>
   );
 });
 
