@@ -1,16 +1,14 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
-  type HostInstance,
-  NativeScrollEvent,
-  NativeSyntheticEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   StyleSheet,
   View,
-  type FlatList as FlatListType,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AudioOnlyChapterScreen } from '@/components/reading/audio-only-chapter-screen';
@@ -22,14 +20,13 @@ import { ReadingLayout } from '@/constants/theme';
 import { resolveReadingCheckpointSource } from '@/domain/reading-checkpoint';
 import { getResumedPlaybackChapter } from '@/features/playback';
 import { useChapterHasAudio } from '@/hooks/use-chapter-audio';
+import { useChapterFocusScroll } from '@/hooks/use-chapter-focus-scroll';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { usePersistReadingCheckpoint } from '@/hooks/use-persist-reading-checkpoint';
 import { useReaderScroll } from '@/hooks/use-reader-scroll';
-import { useReaderToolbar } from '@/hooks/use-reader-toolbar';
 import { useStopPlaybackOnLeave } from '@/hooks/use-stop-playback-on-leave';
 import { useTheme } from '@/hooks/use-theme';
 import { useReadingTextStyles } from '@/stores/reading-text-settings-store';
-import type { ChapterContent } from '@/types/reading';
 import { normalizeRouteParam } from '@/utils/route-params';
 
 export default function ReadingScreen() {
@@ -66,58 +63,35 @@ export default function ReadingScreen() {
   useStopPlaybackOnLeave();
 
   const {
-    chapters,
+    chapterWindow,
+    activeChapter,
+    availableChapters,
     loading,
-    loadingMore,
+    loadingNext,
+    nextChapterUnavailable,
     error,
-    failedNextChapter,
-    hasMore,
-    hasPrevious,
-    loadMore,
-    loadPrevious,
-    handleScroll,
-    checkFillViewport,
-    initialScrollIndex,
-    clearInitialScrollIndex,
     audioOnlyFallback,
+    setActiveChapter,
   } = useReaderScroll(
     audioOnly ? undefined : languageCode,
     audioOnly ? undefined : bookSlug,
     audioOnly || effectiveChapterNumber == null ? undefined : effectiveChapterNumber,
   );
 
-  const displayBookName =
-    chapters.find((item) => item.chapter === chapterNumber)?.bookName ??
-    chapters[0]?.bookName ??
-    bookName ??
-    bookSlug;
+  const displayBookName = chapterWindow?.active.bookName ?? bookName ?? bookSlug;
+  const [isPastTitle, setIsPastTitle] = useState(false);
+  const toolbarChapterTitle =
+    isPastTitle && activeChapter != null ? `${displayBookName} ${activeChapter}` : undefined;
 
-  const {
-    toolbarChapterTitle,
-    visibleChapter,
-    updateScrollY,
-    onViewableItemsChanged,
-    viewabilityConfig,
-  } = useReaderToolbar(displayBookName);
-
-  const currentAudioChapter = visibleChapter ?? effectiveChapterNumber;
+  const currentAudioChapter = activeChapter ?? effectiveChapterNumber;
   const currentChapterHasAudio = useChapterHasAudio({
     languageCode,
     bookSlug,
     chapter: currentAudioChapter,
   });
 
-  const listRef = useRef<FlatListType<ChapterContent>>(null);
-  const didInitialScrollRef = useRef(false);
-  const viewportHeightRef = useRef(0);
-  const contentHeightRef = useRef(0);
-  const scrollYRef = useRef(0);
-  const chapterViewRefsRef = useRef<Map<number, HostInstance>>(new Map());
   const verseLayoutsRef = useRef<Map<number, Map<number, number>>>(new Map());
   const audioPanelHeightRef = useRef(0);
-  const chaptersRef = useRef<ChapterContent[]>([]);
-  const hasMoreRef = useRef(false);
-  const hasPreviousRef = useRef(false);
   const [currentPlayingVerse, setCurrentPlayingVerse] = useState<number | null>(null);
   const [currentPlayingChapter, setCurrentPlayingChapter] = useState<number | null>(null);
   const [isAudioPanelOpen, setIsAudioPanelOpen] = useState(openAudio);
@@ -144,46 +118,27 @@ export default function ReadingScreen() {
     currentPlayingChapterRef.current = currentPlayingChapter;
   }, [currentPlayingChapter]);
 
-  useEffect(() => {
-    chaptersRef.current = chapters;
-  }, [chapters]);
-
-  useEffect(() => {
-    hasMoreRef.current = hasMore;
-  }, [hasMore]);
-
-  useEffect(() => {
-    hasPreviousRef.current = hasPrevious;
-  }, [hasPrevious]);
-
-  const getChapterRefSetter = useMemo(() => {
-    const cache = new Map<number, (node: HostInstance | null) => void>();
-    return (chapterValue: number) => {
-      let setter = cache.get(chapterValue);
-      if (!setter) {
-        setter = (node: HostInstance | null) => {
-          if (node) chapterViewRefsRef.current.set(chapterValue, node);
-          else chapterViewRefsRef.current.delete(chapterValue);
-        };
-        cache.set(chapterValue, setter);
-      }
-      return setter;
-    };
-  }, []);
+  const focus = useChapterFocusScroll({
+    chapterWindow,
+    setActiveChapter,
+    bottomInsetRef: audioPanelHeightRef,
+  });
 
   const scrollRetryCountRef = useRef(0);
   const prevPlayingChapterRef = useRef<number | null>(null);
 
-  const scrollToPlayingVerse = useCallback(() => {
+  const scrollToPlayingVerse = () => {
     if (!isAudioPanelOpenRef.current || audioPanelHeightRef.current <= 0) return;
 
     const verse = currentPlayingVerseRef.current;
     const chapter = currentPlayingChapterRef.current;
     if (verse == null || chapter == null) return;
 
-    const chapterView = chapterViewRefsRef.current.get(chapter);
+    const chapterSpan = focus.spansRef.current.get(chapter);
     const verseY = verseLayoutsRef.current.get(chapter)?.get(verse);
-    if (!chapterView || verseY == null) {
+    const restBand = focus.getRestBand(chapter);
+    const viewportH = focus.viewportHeightRef.current;
+    if (!chapterSpan || verseY == null || !restBand || viewportH <= 0) {
       if (scrollRetryCountRef.current < 3) {
         scrollRetryCountRef.current += 1;
         requestAnimationFrame(() => scrollToPlayingVerse());
@@ -193,78 +148,36 @@ export default function ReadingScreen() {
 
     scrollRetryCountRef.current = 0;
 
-    const scrollRef = listRef.current?.getNativeScrollRef?.();
-    if (!scrollRef) return;
+    const verseAbsoluteY = chapterSpan.top + verseY;
+    const currentScroll = focus.scrollYRef.current;
+    const TOP_PAD = 60;
+    const PANEL_BUFFER = 150;
+    const bottomPad = audioPanelHeightRef.current + PANEL_BUFFER;
+    const visibleTop = currentScroll + TOP_PAD;
+    const visibleBottom = currentScroll + viewportH - bottomPad;
+    if (verseAbsoluteY >= visibleTop && verseAbsoluteY <= visibleBottom) return;
 
-    requestAnimationFrame(() => {
-      chapterView.measureLayout(
-        scrollRef as unknown as Parameters<HostInstance['measureLayout']>[0],
-        (_x, chapterY) => {
-          const viewportH = viewportHeightRef.current;
-          if (viewportH <= 0) return;
+    setActiveChapter(chapter);
+    const offset = Math.min(Math.max(verseAbsoluteY - TOP_PAD, restBand.top), restBand.bottom);
+    focus.scrollRef.current?.scrollTo({ y: Math.max(0, offset), animated: true });
+  };
 
-          const verseAbsoluteY = chapterY + verseY;
-          const currentScroll = scrollYRef.current;
-          const TOP_PAD = 60;
-          const PANEL_BUFFER = 150;
-          const bottomPad = audioPanelHeightRef.current + PANEL_BUFFER;
-          const visibleTop = currentScroll + TOP_PAD;
-          const visibleBottom = currentScroll + viewportH - bottomPad;
+  const { fontSize, lineHeight } = useReadingTextStyles();
 
-          if (verseAbsoluteY < visibleTop || verseAbsoluteY > visibleBottom) {
-            listRef.current?.scrollToOffset({
-              offset: Math.max(0, verseAbsoluteY - TOP_PAD),
-              animated: true,
-            });
-          }
-        },
-        () => {},
-      );
-    });
-  }, []);
+  const rescrollIfPlaying = (chapterValue: number) => {
+    if (
+      currentPlayingChapterRef.current === chapterValue &&
+      currentPlayingVerseRef.current != null
+    ) {
+      scrollRetryCountRef.current = 0;
+      requestAnimationFrame(() => scrollToPlayingVerse());
+    }
+  };
 
-  const { fontSize, lineHeight, verseNumberFontSize, footnoteMarkerFontSize } =
-    useReadingTextStyles();
-
-  const listExtraData = useMemo(
-    () =>
-      [
-        fontSize,
-        lineHeight,
-        verseNumberFontSize,
-        footnoteMarkerFontSize,
-        currentPlayingChapter,
-        currentPlayingVerse,
-        isAudioPanelOpen,
-      ].join(':'),
-    [
-      fontSize,
-      lineHeight,
-      verseNumberFontSize,
-      footnoteMarkerFontSize,
-      currentPlayingChapter,
-      currentPlayingVerse,
-      isAudioPanelOpen,
-    ],
-  );
-
-  const handleVerseLayout = useCallback(
-    (chapterValue: number, verseToY: Map<number, number>) => {
-      verseLayoutsRef.current.set(chapterValue, verseToY);
-      if (
-        currentPlayingChapterRef.current === chapterValue &&
-        currentPlayingVerseRef.current != null
-      ) {
-        scrollRetryCountRef.current = 0;
-        requestAnimationFrame(() => scrollToPlayingVerse());
-      }
-    },
-    [scrollToPlayingVerse],
-  );
-
-  useEffect(() => {
-    didInitialScrollRef.current = false;
-  }, [languageCode, bookSlug, chapterNumber]);
+  const handleVerseLayout = (chapterValue: number, verseToY: Map<number, number>) => {
+    verseLayoutsRef.current.set(chapterValue, verseToY);
+    rescrollIfPlaying(chapterValue);
+  };
 
   useEffect(() => {
     if (openAudio && resumedPlaybackChapter != null) return;
@@ -272,165 +185,60 @@ export default function ReadingScreen() {
     setCurrentPlayingChapter(null);
   }, [languageCode, bookSlug, chapterNumber, openAudio, resumedPlaybackChapter]);
 
-  const scrollToInitialChapter = useCallback(
-    (index: number) => {
-      listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0 });
-      didInitialScrollRef.current = true;
-      clearInitialScrollIndex();
-    },
-    [clearInitialScrollIndex],
-  );
-
-  useEffect(() => {
-    if (loading || chapters.length === 0 || didInitialScrollRef.current) return;
-    if (initialScrollIndex == null || initialScrollIndex <= 0) {
-      didInitialScrollRef.current = true;
-      clearInitialScrollIndex();
-      return;
-    }
-
-    requestAnimationFrame(() => scrollToInitialChapter(initialScrollIndex));
-  }, [loading, chapters, initialScrollIndex, clearInitialScrollIndex, scrollToInitialChapter]);
-
-  const onScrollToIndexFailed = useCallback(
-    (info: { index: number; averageItemLength: number }) => {
-      listRef.current?.scrollToOffset({
-        offset: Math.max(0, info.averageItemLength * info.index),
-        animated: false,
-      });
-
-      setTimeout(() => {
-        if (!didInitialScrollRef.current) {
-          scrollToInitialChapter(info.index);
-        }
-      }, 100);
-    },
-    [scrollToInitialChapter],
-  );
-
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, contentSize } = event.nativeEvent;
-    contentHeightRef.current = contentSize.height;
-    scrollYRef.current = contentOffset.y;
-    updateScrollY(contentOffset.y);
-    handleScroll(contentOffset.y);
+    focus.onScroll(event);
+    setIsPastTitle(event.nativeEvent.contentOffset.y > ReadingLayout.toolbarTitleScrollThreshold);
   };
 
-  useEffect(() => {
-    if (!isAudioPanelOpen || currentPlayingVerse == null || currentPlayingChapter == null) return;
-
+  const onPlayingVerseChange = useEffectEvent(() => {
     const chapterChanged = prevPlayingChapterRef.current !== currentPlayingChapter;
     prevPlayingChapterRef.current = currentPlayingChapter;
     scrollRetryCountRef.current = 0;
 
-    const chapterIndex = chapters.findIndex((item) => item.chapter === currentPlayingChapter);
-    const chapterNotMounted = !chapterViewRefsRef.current.has(currentPlayingChapter);
-    if (chapterIndex >= 0 && (chapterChanged || chapterNotMounted)) {
-      listRef.current?.scrollToIndex({
-        index: chapterIndex,
-        animated: true,
-        viewPosition: 0,
-      });
-    }
-
-    const scheduleVerseScroll = () => scrollToPlayingVerse();
-    if (chapterChanged || chapterNotMounted) {
-      requestAnimationFrame(() => requestAnimationFrame(scheduleVerseScroll));
+    if (chapterChanged && currentPlayingChapter != null) {
+      setActiveChapter(currentPlayingChapter);
+      requestAnimationFrame(() => requestAnimationFrame(() => scrollToPlayingVerse()));
     } else {
-      scheduleVerseScroll();
+      scrollToPlayingVerse();
     }
-  }, [
-    chapters,
-    currentPlayingVerse,
-    currentPlayingChapter,
-    isAudioPanelOpen,
-    scrollToPlayingVerse,
-  ]);
+  });
 
   useEffect(() => {
+    if (!isAudioPanelOpen || currentPlayingVerse == null || currentPlayingChapter == null) return;
+    onPlayingVerseChange();
+  }, [currentPlayingVerse, currentPlayingChapter, isAudioPanelOpen]);
+
+  const onTextSizeChange = useEffectEvent(() => {
     scrollRetryCountRef.current = 0;
     scrollToPlayingVerse();
-  }, [fontSize, lineHeight, scrollToPlayingVerse]);
+  });
+
+  useEffect(() => {
+    onTextSizeChange();
+  }, [fontSize, lineHeight]);
 
   const getCurrentChapterForAudio = useCallback(
     () =>
-      (openAudio ? resumedPlaybackChapter : undefined) ?? visibleChapter ?? effectiveChapterNumber,
-    [effectiveChapterNumber, openAudio, resumedPlaybackChapter, visibleChapter],
-  );
-
-  const getAdjacentChapterForAudio = useCallback(
-    async (currentChapter: number, direction: 'next' | 'prev') => {
-      const currentChapters = chaptersRef.current;
-      if (currentChapters.length === 0) return undefined;
-
-      const sorted = [...currentChapters].sort((a, b) => a.chapter - b.chapter);
-      const currentIdx = sorted.findIndex((item) => item.chapter === currentChapter);
-      const adjacentIdx = direction === 'next' ? currentIdx + 1 : currentIdx - 1;
-
-      if (currentIdx !== -1 && adjacentIdx >= 0 && adjacentIdx < sorted.length) {
-        return sorted[adjacentIdx]?.chapter;
-      }
-
-      const canLoadMore = direction === 'next' ? hasMoreRef.current : hasPreviousRef.current;
-      if (!canLoadMore) return undefined;
-
-      if (direction === 'next') {
-        await loadMore();
-      } else {
-        await loadPrevious();
-      }
-
-      const afterLoad = [...chaptersRef.current].sort((a, b) => a.chapter - b.chapter);
-      const afterIdx = afterLoad.findIndex((item) => item.chapter === currentChapter);
-      const afterAdjacentIdx = direction === 'next' ? afterIdx + 1 : afterIdx - 1;
-
-      if (afterIdx !== -1 && afterAdjacentIdx >= 0 && afterAdjacentIdx < afterLoad.length) {
-        return afterLoad[afterAdjacentIdx]?.chapter;
-      }
-
-      return undefined;
-    },
-    [loadMore, loadPrevious],
+      (openAudio ? resumedPlaybackChapter : undefined) ?? activeChapter ?? effectiveChapterNumber,
+    [activeChapter, effectiveChapterNumber, openAudio, resumedPlaybackChapter],
   );
 
   const getNextChapterForAudio = useCallback(
-    (currentChapter: number) => getAdjacentChapterForAudio(currentChapter, 'next'),
-    [getAdjacentChapterForAudio],
+    (currentChapter: number) => availableChapters[availableChapters.indexOf(currentChapter) + 1],
+    [availableChapters],
   );
 
   const getPreviousChapterForAudio = useCallback(
-    (currentChapter: number) => getAdjacentChapterForAudio(currentChapter, 'prev'),
-    [getAdjacentChapterForAudio],
+    (currentChapter: number) => {
+      const index = availableChapters.indexOf(currentChapter);
+      return index > 0 ? availableChapters[index - 1] : undefined;
+    },
+    [availableChapters],
   );
 
   const handleVersePress = useCallback((chapter: number, verse: number) => {
     playVerseAtRef.current?.(chapter, verse);
   }, []);
-
-  const renderItem = useCallback(
-    ({ item, index }: { item: ChapterContent; index: number }) => (
-      <ChapterItem
-        bookName={displayBookName}
-        chapter={item}
-        isFirst={index === 0}
-        highlightedVerse={item.chapter === currentPlayingChapter ? currentPlayingVerse : null}
-        onRootRef={getChapterRefSetter(item.chapter)}
-        onVerseLayout={handleVerseLayout}
-        onVersePress={
-          isAudioPanelOpen ? (verse) => handleVersePress(item.chapter, verse) : undefined
-        }
-      />
-    ),
-    [
-      displayBookName,
-      currentPlayingChapter,
-      currentPlayingVerse,
-      getChapterRefSetter,
-      handleVerseLayout,
-      handleVersePress,
-      isAudioPanelOpen,
-    ],
-  );
 
   const showAudioOnly =
     (audioOnly || audioOnlyFallback) &&
@@ -443,7 +251,7 @@ export default function ReadingScreen() {
     ? (audioOnlyChapter ?? effectiveChapterNumber)
     : isAudioPanelOpen && currentPlayingChapter != null
       ? currentPlayingChapter
-      : (visibleChapter ?? effectiveChapterNumber);
+      : (activeChapter ?? effectiveChapterNumber);
   const checkpointSource = resolveReadingCheckpointSource(normalizeRouteParam(fromParam));
   const checkpointBookName = resolvedBookName ?? displayBookName ?? resolvedBookSlug;
 
@@ -462,16 +270,15 @@ export default function ReadingScreen() {
 
   usePersistReadingCheckpoint(readingCheckpoint);
 
-  const keyExtractor = useCallback((item: ChapterContent) => String(item.chapter), []);
-
-  const ListFooter =
-    failedNextChapter != null ? (
+  const lastMounted = focus.mountedChapters.at(-1)?.chapter;
+  const listFooter =
+    lastMounted !== activeChapter ? null : nextChapterUnavailable ? (
       <ChapterUnavailablePlaceholder />
-    ) : loadingMore ? (
+    ) : loadingNext ? (
       <View style={styles.footerLoader}>
         <ActivityIndicator size="small" color={theme.iconPrimary} />
       </View>
-    ) : undefined;
+    ) : null;
 
   if (showAudioOnly && effectiveChapterNumber != null) {
     return (
@@ -504,7 +311,7 @@ export default function ReadingScreen() {
                   languageCode: ietfCode,
                   bookSlug: resolvedBookSlug,
                   bookName: resolvedBookName,
-                  chapter: visibleChapter ?? chapterNumber,
+                  chapter: activeChapter ?? chapterNumber,
                 }
               : undefined
           }
@@ -516,42 +323,45 @@ export default function ReadingScreen() {
           </View>
         ) : error ? (
           <ChapterUnavailablePlaceholder fill />
-        ) : chapters.length > 0 ? (
-          <FlatList
-            ref={listRef}
-            data={chapters}
-            keyExtractor={keyExtractor}
-            renderItem={renderItem}
-            extraData={listExtraData}
+        ) : chapterWindow ? (
+          <Animated.ScrollView
+            ref={focus.scrollRef}
+            scrollViewOffset={focus.liveOffset}
             style={styles.list}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
-            maintainVisibleContentPosition={{
-              minIndexForVisible: 0,
-              autoscrollToTopThreshold: 10,
-            }}
+            maintainVisibleContentPosition={focus.maintainVisibleContentPosition}
             onScroll={onScroll}
             scrollEventThrottle={16}
-            onEndReached={() => {
-              if (hasMore) loadMore();
-            }}
-            onEndReachedThreshold={0.3}
-            onViewableItemsChanged={onViewableItemsChanged}
-            viewabilityConfig={viewabilityConfig}
-            onScrollToIndexFailed={onScrollToIndexFailed}
-            onLayout={(event) => {
-              viewportHeightRef.current = event.nativeEvent.layout.height;
-              checkFillViewport(viewportHeightRef.current, contentHeightRef.current);
-            }}
-            onContentSizeChange={(_, height) => {
-              contentHeightRef.current = height;
-              checkFillViewport(viewportHeightRef.current, contentHeightRef.current);
-            }}
-            ListFooterComponent={ListFooter}
-          />
+            onScrollBeginDrag={focus.onScrollBeginDrag}
+            onScrollEndDrag={focus.onScrollEndDrag}
+            onMomentumScrollEnd={focus.onMomentumScrollEnd}
+            onLayout={focus.onViewportLayout}>
+            {focus.mountedChapters.map((item, index) => (
+              <ChapterItem
+                key={item.chapter}
+                bookName={displayBookName}
+                chapter={item}
+                isFirst={index === 0}
+                isActive={item.chapter === activeChapter}
+                highlightedVerse={
+                  item.chapter === currentPlayingChapter ? currentPlayingVerse : null
+                }
+                onLayout={(event) => {
+                  focus.onChapterLayout(item.chapter, event);
+                  rescrollIfPlaying(item.chapter);
+                }}
+                onVerseLayout={handleVerseLayout}
+                onVersePress={
+                  isAudioPanelOpen ? (verse) => handleVersePress(item.chapter, verse) : undefined
+                }
+              />
+            ))}
+            {listFooter}
+          </Animated.ScrollView>
         ) : null}
 
-        {chapters.length > 0 && currentChapterHasAudio ? (
+        {chapterWindow && currentChapterHasAudio ? (
           <AudioPlayButton
             languageCode={languageCode}
             bookSlug={bookSlug}
