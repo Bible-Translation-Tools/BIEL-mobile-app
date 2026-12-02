@@ -2,11 +2,12 @@
 
 How the text reader keeps the **currently playing verse** visible while audio is playing.
 
-See also: [Chapter audio](./chapter-audio.md) for playback, cues, and the audio panel.
+See also: [Chapter audio](./chapter-audio.md) for playback, cues, and the audio panel, and
+[Chapter-focused scrolling](./chapter-focused-scroll.md) for how the reader rests on one chapter.
 
 ## Overview
 
-Auto-scroll is **scroll-only-when-needed**: if the playing verse is already inside a safe visible band, the list does not move. When the verse moves outside that band (or layout changes), `read.tsx` scrolls the chapter `FlatList` so the verse sits near the top of the viewport, above the audio panel.
+Auto-scroll is **scroll-only-when-needed**: if the playing verse is already inside a safe visible band, the list does not move. When the verse moves outside that band (or layout changes), `read.tsx` scrolls the chapter `ScrollView` so the verse sits near the top of the viewport, above the audio panel. The target never leaves the playing chapter's rest band, so near the end of a chapter the list stops where a fling would.
 
 ```mermaid
 flowchart LR
@@ -14,7 +15,7 @@ flowchart LR
   State[currentPlayingChapter / Verse]
   Layout[ChapterItem verse layouts]
   Scroll[scrollToPlayingVerse]
-  List[FlatList scrollToOffset]
+  List[ScrollView scrollTo]
 
   Audio --> State
   State --> Scroll
@@ -26,11 +27,12 @@ flowchart LR
 
 | File | Role |
 |------|------|
-| `src/app/read.tsx` | Owns scroll state, `scrollToPlayingVerse`, `FlatList`, and when scroll runs |
+| `src/app/read.tsx` | Owns `scrollToPlayingVerse`, the chapter `ScrollView`, and when scroll runs |
+| `src/hooks/use-chapter-focus-scroll.ts` | Chapter spans, rest bands, the scroll ref and `scrollYRef` / `viewportHeightRef` |
 | `src/components/reading/chapter-item.tsx` | Measures verse Y positions and reports them via `onVerseLayout` |
 | `src/components/reading/audio-play-button.tsx` | Drives `onCurrentVerseChange`, `onCurrentChapterChange`, panel height |
 
-The reading list is an **inline `FlatList` in `read.tsx`**. Do not wrap it in a separate list component with aggressive virtualization (`removeClippedSubviews`, small `windowSize`, etc.) without re-validating auto-scroll.
+The reading list is a Reanimated `Animated.ScrollView` in `read.tsx` that mounts at most three chapters: the active one and its neighbors. Do not add `removeClippedSubviews` or other virtualization without re-validating auto-scroll.
 
 ## Playback state
 
@@ -56,13 +58,13 @@ Scroll needs each verse’s **Y offset within the scroll content**, not screen c
 
 `read.tsx` stores that map in `verseLayoutsRef: Map<chapter, Map<verse, y>>`.
 
-### Chapter root ref
+### Chapter spans
 
-`getChapterRefSetter(chapter)` attaches the chapter block root `View` to `chapterViewRefsRef`. Scroll uses `chapterView.measureLayout` against the list’s native scroll view to get `chapterY` in content space.
+Each `ChapterItem` root reports `onLayout`. Its `y` is the chapter's top in scroll content, because chapters are direct children of the `ScrollView`. `useChapterFocusScroll` keeps these in `spansRef: Map<chapter, {top, height}>` and drops chapters that are no longer mounted.
 
 ### Text size changes
 
-When `fontSize` or `lineHeight` changes, `ChapterItem` clears `verseLineYsRef` and re-reports layouts after `onTextLayout` runs again. `read.tsx` passes text-size fields in `FlatList` `extraData` so cells re-render, and re-runs scroll when sizes change.
+When `fontSize` or `lineHeight` changes, `ChapterItem` clears `verseLineYsRef` and re-reports layouts after `onTextLayout` runs again. `read.tsx` re-runs scroll when sizes change. `maintainVisibleContentPosition` is anchored on the active chapter, so a faded chapter above it growing does not push the text being read down.
 
 ## Scroll algorithm (`scrollToPlayingVerse`)
 
@@ -71,23 +73,19 @@ Implemented in `src/app/read.tsx`.
 ### 1. Resolve inputs
 
 - Playing `chapter` and `verse` from refs
-- `chapterView` from `chapterViewRefsRef`
+- `chapterSpan` from `focus.spansRef`
 - `verseY` from `verseLayoutsRef.get(chapter)?.get(verse)`
+- `restBand` from `focus.getRestBand(chapter)`
 
-If the chapter view or verse Y is missing, retry up to **3** times on the next animation frame (layouts may not be ready yet).
+If any of these is missing, retry up to **3** times on the next animation frame (layouts may not be ready yet).
 
-### 2. Measure chapter in scroll content
+### 2. Position in scroll content
 
-```ts
-const scrollRef = listRef.current?.getNativeScrollRef?.();
-chapterView.measureLayout(scrollRef, (_x, chapterY) => { ... });
-```
-
-`verseAbsoluteY = chapterY + verseY` is the verse’s offset along the scrollable content axis.
+`verseAbsoluteY = chapterSpan.top + verseY` is the verse's offset along the scrollable content axis.
 
 ### 3. Visible band
 
-Tracked on scroll via `scrollYRef` and `viewportHeightRef` (from `FlatList` `onLayout`):
+Tracked on scroll via `scrollYRef` and `viewportHeightRef` (from the `ScrollView` `onLayout`):
 
 | Constant | Value | Meaning |
 |----------|-------|---------|
@@ -105,28 +103,27 @@ Scroll runs only if `verseAbsoluteY < visibleTop` or `verseAbsoluteY > visibleBo
 ### 4. Apply scroll
 
 ```ts
-listRef.current?.scrollToOffset({
-  offset: Math.max(0, verseAbsoluteY - TOP_PAD),
-  animated: true,
-});
+setActiveChapter(chapter);
+const offset = Math.min(Math.max(verseAbsoluteY - TOP_PAD, restBand.top), restBand.bottom);
+focus.scrollRef.current?.scrollTo({ y: Math.max(0, offset), animated: true });
 ```
 
-The target places the verse near the top safe area, not centered.
+The target places the verse near the top safe area, not centered, and is clamped to the chapter's rest band. `setActiveChapter` makes the playing chapter the focused one, so the toolbar title and fade follow the audio.
 
 ## When auto-scroll runs
 
 | Trigger | Location |
 |---------|----------|
-| Playing verse or chapter changes | `useEffect` on `currentPlayingVerse`, `currentPlayingChapter`, `isAudioPanelOpen` |
+| Playing verse or chapter changes | `useEffect` on `currentPlayingVerse`, `currentPlayingChapter`, `isAudioPanelOpen`. When the chapter changes it calls `setActiveChapter` first and scrolls two frames later, after the new window mounts |
 | Text size or line height changes | `useEffect` on `fontSize`, `lineHeight` from `useReadingTextStyles()` |
-| Verse layouts updated for playing chapter | `handleVerseLayout` → `requestAnimationFrame(scrollToPlayingVerse)` |
+| Verse or chapter layouts updated for playing chapter | `rescrollIfPlaying` from `handleVerseLayout` and the chapter's `onLayout` |
 | Audio panel height changes | `AudioPlayButton` `onPanelHeightChange` |
 
 `onScroll` updates `scrollYRef` only; it does not trigger auto-scroll by itself.
 
 ## Initial chapter scroll (separate from audio)
 
-Opening a chapter uses `initialScrollIndex` and `scrollToIndex` / `scrollToOffset` so the requested chapter appears at the top. That path is independent of `scrollToPlayingVerse` and uses `didInitialScrollRef` to run once per navigation.
+The reader opens with the requested chapter and the one before it mounted. Once their spans are known, `useChapterFocusScroll` jumps to the requested chapter's rest top without animation, once per load (`revealedRef`). That path is independent of `scrollToPlayingVerse`.
 
 ## Regression (commit `cd0c628`) and fix
 
@@ -142,11 +139,11 @@ The text-size refactor introduced a scroll path that did not work end-to-end:
 
 ### What we kept
 
-- **`measureLayout`** on the chapter root relative to the native scroll ref
 - **`verseLayoutsRef`** from `ChapterItem` `onVerseLayout` (text layout + structural offsets)
-- **Inline `FlatList`** in `read.tsx`
-- **`extraData`** and layout refresh when text size changes
+- Layout refresh when text size changes
 - Re-scroll when layouts update for the playing chapter
+
+The chapter-focus change later replaced the `FlatList` with a three-chapter `ScrollView` and replaced `measureLayout` with chapter `onLayout` spans.
 
 ### Approaches to avoid without testing
 
@@ -158,12 +155,12 @@ The text-size refactor introduced a scroll path that did not work end-to-end:
 
 1. Confirm `currentPlayingVerse` / `currentPlayingChapter` update during playback.
 2. Log or breakpoint `verseLayoutsRef.get(chapter)?.get(verse)` — should be a number after layout.
-3. Confirm `chapterViewRefsRef.has(chapter)` after the chapter row mounts.
-4. If scroll never fires, check early returns in `scrollToPlayingVerse` (missing layout, `viewportH <= 0`, verse already in band).
+3. Confirm `focus.spansRef.current.has(chapter)` after the chapter mounts, and that `focus.getRestBand(chapter)` is not null (it needs the neighbors laid out too).
+4. If scroll never fires, check early returns in `scrollToPlayingVerse` (missing layout or band, `viewportH <= 0`, verse already in view).
 5. After changing text size, confirm `onTextLayout` re-runs and `handleVerseLayout` fires for the playing chapter.
 
 ## Related constants and hooks
 
-- `useReaderScroll` — chapter list data, infinite scroll, initial index (not auto-scroll)
-- `useReaderToolbar` — visible chapter for toolbar / download context
-- `useReadingTextStyles` — font metrics; changes must invalidate verse layouts and `extraData`
+- `useReaderScroll`: the chapter window, available chapters, and `setActiveChapter`. `activeChapter` drives the toolbar title, download context, checkpoint, and audio prev/next.
+- `useChapterFocusScroll`: chapter spans, rest bands, and the gesture handling described in [Chapter-focused scrolling](./chapter-focused-scroll.md).
+- `useReadingTextStyles`: font metrics; changes must invalidate verse layouts.
