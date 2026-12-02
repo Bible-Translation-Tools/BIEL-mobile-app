@@ -78,7 +78,7 @@
     "nextVerse": "Next verse",
     "volume": "Volume",
     "partOfFullBookTitle": "Part of full book download",
-    "partOfFullBookMessage": "This chapter is available offline because the full book was downloaded. Remove it from the book list.",
+    "partOfFullBookMessage": "This chapter's text is part of your {{book}} download. To remove it, delete the whole book from the book list or the Downloads Library.",
     "audioPlayer": "Audio player",
     "closeAudioPlayer": "Close audio player",
     "openAudioPlayer": "Open audio player",

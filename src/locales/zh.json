@@ -78,7 +78,7 @@
     "nextVerse": "下一节",
     "volume": "音量",
     "partOfFullBookTitle": "属于整卷下载",
-    "partOfFullBookMessage": "此章节可离线使用，因为已下载整卷书。请在书卷列表中移除。",
+    "partOfFullBookMessage": "此章节的文本属于您下载的《{{book}}》。如需移除，请在书卷列表或下载库中删除整卷书。",
     "audioPlayer": "音频播放器",
     "closeAudioPlayer": "关闭音频播放器",
     "openAudioPlayer": "打开音频播放器",
