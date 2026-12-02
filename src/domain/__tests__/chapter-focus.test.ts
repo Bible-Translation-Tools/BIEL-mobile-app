@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  addScrollSample,
   ChapterFocus,
   getDragFocus,
   getFlingDistance,
+  getFocusAround,
   getFocusBands,
+  getScrollVelocity,
   planRelease,
+  type ScrollSample,
 } from '@/domain/chapter-focus';
 
 const VIEWPORT = 700;
@@ -39,6 +43,37 @@ describe('getFocusBands', () => {
   });
 });
 
+describe('getFocusAround', () => {
+  const layout = {
+    chapters: [
+      { chapter: 2, span: spans.prev },
+      { chapter: 3, span: spans.active },
+      { chapter: 4, span: spans.next },
+    ],
+    viewportHeight: VIEWPORT,
+  };
+
+  it('gives the bands around a chapter and the chapters on each side', () => {
+    expect(getFocusAround(layout, 3)).toEqual({ bands, neighbors: { prev: 2, next: 4 } });
+  });
+
+  it('waits until the chapters on each side are laid out', () => {
+    const pending = { ...layout, chapters: [...layout.chapters.slice(0, 2), { chapter: 4 }] };
+    expect(getFocusAround(pending, 3)).toBeNull();
+  });
+
+  it('leaves the far edge open for the last mounted chapter', () => {
+    expect(getFocusAround(layout, 4)).toEqual({
+      bands: getFocusBands({ prev: spans.active, active: spans.next }, VIEWPORT),
+      neighbors: { prev: 3, next: undefined },
+    });
+  });
+
+  it('has nothing for a chapter that is not mounted', () => {
+    expect(getFocusAround(layout, 9)).toBeNull();
+  });
+});
+
 describe('getDragFocus', () => {
   const nextMidpoint = (bands.active.bottom + bands.next!.top) / 2;
   const prevMidpoint = (bands.prev!.bottom + bands.active.top) / 2;
@@ -69,6 +104,33 @@ describe('getFlingDistance', () => {
 
   it('is zero without speed', () => {
     expect(getFlingDistance(0, 'android')).toBe(0);
+  });
+});
+
+describe('getScrollVelocity', () => {
+  const track = (samples: ScrollSample[]) =>
+    samples.reduce<ScrollSample[]>((kept, sample) => addScrollSample(kept, sample), []);
+
+  it('measures the recent scroll speed in dp/ms', () => {
+    const samples = track([0, 16, 32, 48].map((time) => ({ time, offset: 1000 + 5 * time })));
+    expect(getScrollVelocity(samples)).toBe(5);
+  });
+
+  it('measures speed toward the previous chapter as negative', () => {
+    const samples = track([0, 16, 32].map((time) => ({ time, offset: 1000 - 3 * time })));
+    expect(getScrollVelocity(samples)).toBe(-3);
+  });
+
+  it('only counts the last velocity window', () => {
+    const slow = [0, 16, 32].map((time) => ({ time, offset: time }));
+    const fast = [200, 216, 232, 248].map((time) => ({ time, offset: 200 + 6 * (time - 200) }));
+    expect(getScrollVelocity(track([...slow, ...fast]))).toBe(6);
+  });
+
+  it('is zero when the finger rested before lifting', () => {
+    const moving = [0, 16, 32].map((time) => ({ time, offset: 4 * time }));
+    const lift = { time: 32 + ChapterFocus.velocityWindow + 1, offset: 128 };
+    expect(getScrollVelocity(track([...moving, lift]))).toBe(0);
   });
 });
 
@@ -120,6 +182,15 @@ describe('planRelease', () => {
       velocity: -3,
     });
     expect(plan).toEqual({ kind: 'commit', direction: 'prev', offset: bands.prev!.bottom });
+  });
+
+  it('keeps the fling of a flick from rest that lifted on the edge, within a pixel of it', () => {
+    const plan = release({
+      offset: bands.active.bottom + 0.3,
+      dragStartOffset: bands.active.bottom + 0.3,
+      velocity: 0,
+    });
+    expect(plan).toEqual({ kind: 'momentum' });
   });
 
   it('does not move on when the fling started mid-chapter', () => {
