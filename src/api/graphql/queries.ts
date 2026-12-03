@@ -213,7 +213,7 @@ export const BOOKS_FOR_LANGUAGE_QUERY = `
         rendered_content: {
           file_type: { _eq: "json" }
           content: {
-            domain: { _eq: "scripture" }
+            resource_type: { _nin: ["tn", "tq"] }
             language: { ietf_code: { _eq: $languageCode } }
             wa_content_metadata: {
               show_on_biel: { _eq: true }
