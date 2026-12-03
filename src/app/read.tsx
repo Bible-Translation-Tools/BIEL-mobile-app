@@ -323,6 +323,7 @@ export default function ReadingScreen() {
             style={styles.list}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
+            scrollsToTop={false}
             maintainVisibleContentPosition={focus.maintainVisibleContentPosition}
             onScroll={focus.scrollHandler}
             scrollEventThrottle={16}
