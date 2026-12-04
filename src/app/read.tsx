@@ -18,7 +18,7 @@ import { useChapterHasAudio } from '@/hooks/use-chapter-audio';
 import { useChapterFocusScroll } from '@/hooks/use-chapter-focus-scroll';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { usePersistReadingCheckpoint } from '@/hooks/use-persist-reading-checkpoint';
-import { useReaderScroll } from '@/hooks/use-reader-scroll';
+import { getAdjacentChapter, useReaderScroll } from '@/hooks/use-reader-scroll';
 import { useStopPlaybackOnLeave } from '@/hooks/use-stop-playback-on-leave';
 import { useTheme } from '@/hooks/use-theme';
 import { useReadingTextStyles } from '@/stores/reading-text-settings-store';
@@ -218,15 +218,14 @@ export default function ReadingScreen() {
   );
 
   const getNextChapterForAudio = useCallback(
-    (currentChapter: number) => availableChapters[availableChapters.indexOf(currentChapter) + 1],
+    (currentChapter: number) =>
+      getAdjacentChapter(availableChapters, currentChapter, 1) ?? undefined,
     [availableChapters],
   );
 
   const getPreviousChapterForAudio = useCallback(
-    (currentChapter: number) => {
-      const index = availableChapters.indexOf(currentChapter);
-      return index > 0 ? availableChapters[index - 1] : undefined;
-    },
+    (currentChapter: number) =>
+      getAdjacentChapter(availableChapters, currentChapter, -1) ?? undefined,
     [availableChapters],
   );
 
