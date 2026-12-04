@@ -1,5 +1,8 @@
-/** Leaves out translation notes and questions, which are study helps, not Bible text. */
-const RESOURCE_TYPE_FILTER = 'resource_type: { _nin: ["tn", "tq"] }';
+/**
+ * Leaves out translation notes and questions, which are study helps, not Bible text, and Open
+ * Bible Stories, which BIEL no longer offers.
+ */
+const RESOURCE_TYPE_FILTER = 'resource_type: { _nin: ["tn", "tq", "obs"] }';
 
 export const BOOK_CONTENT_QUERY = `
   query BookContent($languageCode: String!, $bookSlug: String!) {

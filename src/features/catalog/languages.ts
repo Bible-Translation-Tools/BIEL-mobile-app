@@ -8,7 +8,6 @@ const TEXT_RESOURCE_TYPES = new Set([
   'reg',
   'ulb',
   'udb',
-  'obs',
   'avd',
   'nav',
   'blv',
