@@ -78,7 +78,7 @@
     "nextVerse": "Ayat berikutnya",
     "volume": "Volume",
     "partOfFullBookTitle": "Bagian dari unduhan kitab lengkap",
-    "partOfFullBookMessage": "Pasal ini tersedia offline karena kitab lengkap telah diunduh. Hapus dari daftar kitab.",
+    "partOfFullBookMessage": "Teks pasal ini adalah bagian dari unduhan {{book}} Anda. Untuk menghapusnya, hapus seluruh kitab dari daftar kitab atau Perpustakaan unduhan.",
     "audioPlayer": "Pemutar audio",
     "closeAudioPlayer": "Tutup pemutar audio",
     "openAudioPlayer": "Buka pemutar audio",

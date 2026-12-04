@@ -78,7 +78,7 @@
     "nextVerse": "Versículo siguiente",
     "volume": "Volumen",
     "partOfFullBookTitle": "Parte de la descarga del libro completo",
-    "partOfFullBookMessage": "Este capítulo está disponible sin conexión porque se descargó el libro completo. Elimínalo desde la lista de libros.",
+    "partOfFullBookMessage": "El texto de este capítulo forma parte de tu descarga de {{book}}. Para eliminarlo, borra el libro completo desde la lista de libros o la Biblioteca de descargas.",
     "audioPlayer": "Reproductor de audio",
     "closeAudioPlayer": "Cerrar reproductor de audio",
     "openAudioPlayer": "Abrir reproductor de audio",

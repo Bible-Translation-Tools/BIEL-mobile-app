@@ -78,7 +78,7 @@
     "nextVerse": "Próximo versículo",
     "volume": "Volume",
     "partOfFullBookTitle": "Parte do download do livro completo",
-    "partOfFullBookMessage": "Este capítulo está disponível offline porque o livro completo foi baixado. Remova-o na lista de livros.",
+    "partOfFullBookMessage": "O texto deste capítulo faz parte do seu download de {{book}}. Para removê-lo, exclua o livro inteiro na lista de livros ou na Biblioteca de downloads.",
     "audioPlayer": "Reprodutor de áudio",
     "closeAudioPlayer": "Fechar reprodutor de áudio",
     "openAudioPlayer": "Abrir reprodutor de áudio",

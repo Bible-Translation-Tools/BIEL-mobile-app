@@ -1,4 +1,5 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { useIsFocused } from 'expo-router';
+import { Fragment, useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -207,6 +208,16 @@ export function DownloadsLibraryList({
       void loadChapters(expandedBook.languageCode, expandedBook.bookId);
     }
   }, [clearCache, expandedBook, loadChapters, onDownloadStatusChange]);
+
+  // The reader opened from a chapter can delete or download it while the library stays mounted
+  // underneath, so reload when the library comes back into view.
+  const isFocused = useIsFocused();
+  const refreshOnFocus = useEffectEvent(handleDownloadStatusChange);
+  useEffect(() => {
+    if (isFocused) {
+      refreshOnFocus();
+    }
+  }, [isFocused]);
 
   const handleToggleBook = useCallback(
     (languageCode: string, book: BookItem) => {

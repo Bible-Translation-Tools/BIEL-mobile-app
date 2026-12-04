@@ -78,7 +78,7 @@
     "nextVerse": "Verset suivant",
     "volume": "Volume",
     "partOfFullBookTitle": "Partie du téléchargement du livre entier",
-    "partOfFullBookMessage": "Ce chapitre est disponible hors ligne car le livre entier a été téléchargé. Supprimez-le depuis la liste des livres.",
+    "partOfFullBookMessage": "Le texte de ce chapitre fait partie de votre téléchargement de {{book}}. Pour le supprimer, supprimez le livre entier depuis la liste des livres ou la Bibliothèque de téléchargements.",
     "audioPlayer": "Lecteur audio",
     "closeAudioPlayer": "Fermer le lecteur audio",
     "openAudioPlayer": "Ouvrir le lecteur audio",

@@ -78,7 +78,7 @@
     "nextVerse": "Câu tiếp theo",
     "volume": "Âm lượng",
     "partOfFullBookTitle": "Một phần của bản tải toàn bộ sách",
-    "partOfFullBookMessage": "Chương này có sẵn ngoại tuyến vì toàn bộ sách đã được tải xuống. Hãy xóa trong danh sách sách.",
+    "partOfFullBookMessage": "Văn bản của chương này thuộc bản tải xuống {{book}} của bạn. Để xóa, hãy xóa toàn bộ sách trong danh sách sách hoặc Thư viện tải xuống.",
     "audioPlayer": "Trình phát âm thanh",
     "closeAudioPlayer": "Đóng trình phát âm thanh",
     "openAudioPlayer": "Mở trình phát âm thanh",
