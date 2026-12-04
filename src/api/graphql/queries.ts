@@ -229,11 +229,15 @@ export const BOOKS_FOR_LANGUAGE_QUERY = `
           }
         }
       }
-      distinct_on: book_slug
       order_by: [{ book_slug: asc }]
     ) {
       book_name
       book_slug
+      rendered_content {
+        content {
+          resource_type
+        }
+      }
     }
   }
 `;

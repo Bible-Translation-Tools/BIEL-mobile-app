@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bookByteSizesFromRenderings,
   groupRenderingsByBookSlug,
+  pickRenderingPerBook,
 } from '@/domain/resource-selection';
 import type { ScriptureRendering } from '@/types/catalog';
 
@@ -51,5 +52,29 @@ describe('bookByteSizesFromRenderings', () => {
 
   it('omits books whose preferred rendering has no size', () => {
     expect(bookByteSizesFromRenderings([rendering({ fileSizeBytes: null })]).size).toBe(0);
+  });
+});
+
+describe('pickRenderingPerBook', () => {
+  it('picks the rendering the reader opens for each book', () => {
+    const picked = pickRenderingPerBook([
+      rendering({ bookSlug: 'mat', resourceType: 'ulb', bookName: 'Matthew' }),
+      rendering({ bookSlug: 'mat', resourceType: 'f10', bookName: 'Matthieu' }),
+      rendering({ bookSlug: 'gen', resourceType: 'udb', bookName: 'Genèse (udb)' }),
+      rendering({ bookSlug: 'gen', resourceType: 'ulb', bookName: 'Genèse' }),
+    ]);
+
+    expect([...picked].map(([slug, item]) => [slug, item.bookName])).toEqual([
+      ['MAT', 'Matthieu'],
+      ['GEN', 'Genèse'],
+    ]);
+  });
+
+  it('picks the same rendering whatever order the catalog returns', () => {
+    const avd = rendering({ bookSlug: 'gen', resourceType: 'avd', bookName: 'التكوين (avd)' });
+    const nav = rendering({ bookSlug: 'gen', resourceType: 'nav', bookName: 'التكوين (nav)' });
+
+    expect(pickRenderingPerBook([avd, nav]).get('GEN')).toBe(avd);
+    expect(pickRenderingPerBook([nav, avd]).get('GEN')).toBe(avd);
   });
 });

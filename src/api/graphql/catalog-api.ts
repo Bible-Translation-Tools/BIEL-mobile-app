@@ -21,6 +21,7 @@ import type {
   LanguagesWithChapterAudioQueryResult,
   ScriptureRenderingsQueryResult,
 } from '@/api/graphql/types';
+import { pickRenderingPerBook } from '@/domain/resource-selection';
 import type { AudioFile, ScriptureRendering } from '@/types/catalog';
 
 /** Only rendered audio under a `CONTENTS` path is the published chapter file. */
@@ -90,9 +91,16 @@ export function createGraphqlCatalogApi(): BielCatalogApi {
       const data = await graphqlRequest<BooksQueryResult>(BOOKS_FOR_LANGUAGE_QUERY, {
         languageCode,
       });
-      return data.scriptural_rendering_metadata.map((book) => ({
+      // Name each book from the rendering the reader opens, not whichever row comes first.
+      const renderings = data.scriptural_rendering_metadata.map((book) => ({
         bookSlug: book.book_slug,
         bookName: book.book_name,
+        resourceType: book.rendered_content.content.resource_type,
+        chapter: null,
+      }));
+      return [...pickRenderingPerBook(renderings).values()].map(({ bookSlug, bookName }) => ({
+        bookSlug,
+        bookName,
       }));
     },
 

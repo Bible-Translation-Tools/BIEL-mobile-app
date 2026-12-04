@@ -20,7 +20,11 @@ export type ScriptureRenderingsQueryResult = {
 };
 
 export type BooksQueryResult = {
-  scriptural_rendering_metadata: { book_name: string; book_slug: string }[];
+  scriptural_rendering_metadata: {
+    book_name: string;
+    book_slug: string;
+    rendered_content: { content: { resource_type: string } };
+  }[];
 };
 
 export type ChaptersQueryResult = {
