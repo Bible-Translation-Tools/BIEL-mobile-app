@@ -3,15 +3,13 @@ import type { ScriptureRendering } from '@/types/catalog';
 import { normalizeBookSlug } from './book-slug';
 
 const RESOURCE_PRIORITY = ['ulb', 'udb', 'reg'] as const;
-const EXCLUDED_RESOURCE_TYPES = new Set(['tq', 'tn']);
 
 type SelectableRendering = Pick<ScriptureRendering, 'resourceType' | 'bookSlug' | 'chapter'>;
 
 /**
  * Chooses the best scriptural rendering from catalog renderings.
  *
- * Filters out `tq` and `tn` resource types, then prefers types in
- * {@link RESOURCE_PRIORITY} order (`ulb` → `udb` → `reg`). When several
+ * Prefers types in {@link RESOURCE_PRIORITY} order (`ulb` → `udb` → `reg`). When several
  * candidates share a type, prefers the one whose `bookSlug` matches
  * `bookSlug` (case-insensitive). Falls back to the first remaining candidate
  * if no priority type matches.
@@ -29,11 +27,9 @@ export function pickRendering<T extends SelectableRendering>(
   const requestedSlug = options?.bookSlug?.toLowerCase();
   const matchesSlug = (item: T) => item.bookSlug?.toLowerCase() === requestedSlug;
 
-  let candidates = renderings.filter((item) => !EXCLUDED_RESOURCE_TYPES.has(item.resourceType));
-
-  if (requireChapter) {
-    candidates = candidates.filter((item) => item.chapter != null);
-  }
+  const candidates = requireChapter
+    ? renderings.filter((item) => item.chapter != null)
+    : renderings;
 
   if (candidates.length === 0) return null;
 

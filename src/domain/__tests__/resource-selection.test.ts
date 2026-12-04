@@ -38,10 +38,15 @@ describe('bookByteSizesFromRenderings', () => {
     const sizes = bookByteSizesFromRenderings([
       rendering({ bookSlug: 'gen', resourceType: 'udb', fileSizeBytes: 200 }),
       rendering({ bookSlug: 'gen', resourceType: 'ulb', fileSizeBytes: 100 }),
-      rendering({ bookSlug: 'exo', resourceType: 'tn', fileSizeBytes: 999 }),
+      rendering({ bookSlug: 'exo', resourceType: 'reg', fileSizeBytes: 300 }),
     ]);
 
-    expect(sizes).toEqual(new Map([['GEN', 100]]));
+    expect(sizes).toEqual(
+      new Map([
+        ['GEN', 100],
+        ['EXO', 300],
+      ]),
+    );
   });
 
   it('omits books whose preferred rendering has no size', () => {
