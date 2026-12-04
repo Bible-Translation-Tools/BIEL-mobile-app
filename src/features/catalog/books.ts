@@ -1,6 +1,7 @@
 import { catalogApi } from '@/api/catalog';
 import { BOOK_SLUG_ORDER, isOldTestament } from '@/constants/bible-books';
 import { listBookCatalog, listDownloadedBooksForLanguage, replaceBookCatalog } from '@/db';
+import { mainResourceType, pickRenderingPerBook } from '@/domain/resource-selection';
 import type { BookItem } from '@/types/book';
 import type { CatalogBook } from '@/types/catalog';
 
@@ -28,10 +29,30 @@ export function sortBooks(books: BookItem[]): BookItem[] {
   );
 }
 
+const mainResourceByLanguage = new Map<string, Promise<string | null>>();
+
+/**
+ * The resource the language reads from (see {@link mainResourceType}), so every book and chapter
+ * opens from it when it has them. Fetched once per language; null when the catalog can't be reached.
+ */
+export function getMainResourceType(languageCode: string): Promise<string | null> {
+  const cached = mainResourceByLanguage.get(languageCode);
+  if (cached) return cached;
+
+  const request = catalogApi.getBooksForLanguage(languageCode).then(mainResourceType, () => {
+    mainResourceByLanguage.delete(languageCode);
+    return null;
+  });
+  mainResourceByLanguage.set(languageCode, request);
+  return request;
+}
+
 export async function fetchBooksForLanguage(languageCode: string): Promise<BookItem[]> {
   const catalogBooks = await catalogApi.getBooksForLanguage(languageCode);
+  mainResourceByLanguage.set(languageCode, Promise.resolve(mainResourceType(catalogBooks)));
 
-  const books = catalogBooks
+  // Name each book from the copy the reader opens.
+  const books = [...pickRenderingPerBook(catalogBooks).values()]
     .map(mapCatalogBookToItem)
     .filter((book): book is BookItem => book !== null);
 

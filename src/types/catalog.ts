@@ -19,9 +19,11 @@ export type CatalogLanguage = {
   resourceTypes: string[];
 };
 
+/** One resource's copy of a book; a book has one per resource that carries it. */
 export type CatalogBook = {
   bookSlug: string;
   bookName: string;
+  resourceType: string;
 };
 
 /** A downloadable chapter audio or timing file. */

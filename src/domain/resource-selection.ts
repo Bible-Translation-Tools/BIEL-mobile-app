@@ -4,25 +4,29 @@ import { normalizeBookSlug } from './book-slug';
 
 const RESOURCE_PRIORITY = ['f10', 'ulb', 'udb', 'reg'] as const;
 
-type SelectableRendering = Pick<ScriptureRendering, 'resourceType' | 'bookSlug' | 'chapter'>;
+type SelectableRendering = Pick<ScriptureRendering, 'resourceType' | 'bookSlug'> &
+  Partial<Pick<ScriptureRendering, 'chapter'>>;
 
 /**
  * Chooses the best scriptural rendering from catalog renderings.
  *
- * Prefers types in {@link RESOURCE_PRIORITY} order (`f10` → `ulb` → `udb` → `reg`), then any other
- * type in alphabetical order. When several candidates share the chosen type, prefers the one whose
+ * Prefers `preferredType` (the language's main resource, see {@link mainResourceType}), then
+ * types in {@link RESOURCE_PRIORITY} order (`f10` → `ulb` → `udb` → `reg`), then any other type in
+ * alphabetical order. When several candidates share the chosen type, prefers the one whose
  * `bookSlug` matches `bookSlug` (case-insensitive).
  *
  * @param renderings - Renderings returned by the catalog.
  * @param options.bookSlug - Slug used to disambiguate when multiple renderings share a type.
  * @param options.requireChapter - When true, only items with a non-null `chapter` are considered (online chapter loads).
+ * @param options.preferredType - The language's main resource, used whenever this book has it.
  * @returns The selected rendering, or `null` if no suitable candidate exists.
  */
 export function pickRendering<T extends SelectableRendering>(
   renderings: T[],
-  options?: { bookSlug?: string; requireChapter?: boolean },
+  options?: { bookSlug?: string; requireChapter?: boolean; preferredType?: string | null },
 ): T | null {
   const requireChapter = options?.requireChapter ?? false;
+  const preferredType = options?.preferredType;
   const requestedSlug = options?.bookSlug?.toLowerCase();
   const matchesSlug = (item: T) => item.bookSlug?.toLowerCase() === requestedSlug;
 
@@ -32,11 +36,11 @@ export function pickRendering<T extends SelectableRendering>(
 
   if (candidates.length === 0) return null;
 
-  // Rank by priority, then by name, so the pick never depends on the order the catalog returns.
+  const rank = (resourceType: string) =>
+    resourceType === preferredType ? -1 : priorityRank(resourceType);
   const [best] = [...candidates].sort(
     (a, b) =>
-      priorityRank(a.resourceType) - priorityRank(b.resourceType) ||
-      a.resourceType.localeCompare(b.resourceType),
+      rank(a.resourceType) - rank(b.resourceType) || a.resourceType.localeCompare(b.resourceType),
   );
   const matches = candidates.filter((item) => item.resourceType === best.resourceType);
   return (requestedSlug ? matches.find(matchesSlug) : undefined) ?? best;
@@ -45,6 +49,31 @@ export function pickRendering<T extends SelectableRendering>(
 function priorityRank(resourceType: string): number {
   const index = (RESOURCE_PRIORITY as readonly string[]).indexOf(resourceType);
   return index === -1 ? RESOURCE_PRIORITY.length : index;
+}
+
+/**
+ * The resource a language reads from: the one with the most books, so books don't switch between
+ * translations. Ties go by {@link RESOURCE_PRIORITY}, then name. Takes the language's whole-book
+ * renderings.
+ */
+export function mainResourceType(
+  renderings: readonly Pick<ScriptureRendering, 'resourceType' | 'bookSlug'>[],
+): string | null {
+  const booksByType = new Map<string, Set<string>>();
+  for (const { resourceType, bookSlug } of renderings) {
+    if (!bookSlug) continue;
+    const books = booksByType.get(resourceType) ?? new Set<string>();
+    books.add(normalizeBookSlug(bookSlug));
+    booksByType.set(resourceType, books);
+  }
+
+  const [main] = [...booksByType].sort(
+    ([typeA, booksA], [typeB, booksB]) =>
+      booksB.size - booksA.size ||
+      priorityRank(typeA) - priorityRank(typeB) ||
+      typeA.localeCompare(typeB),
+  );
+  return main?.[0] ?? null;
 }
 
 /** Groups renderings by normalized book slug, skipping ones without a slug. */
@@ -64,14 +93,18 @@ export function groupRenderingsByBookSlug<T extends Pick<ScriptureRendering, 'bo
   return bySlug;
 }
 
-/** Each book's preferred rendering, the one the reader opens, keyed by normalized slug. */
+/**
+ * Each book's rendering, the one the reader opens, keyed by normalized slug. Takes all of a
+ * language's whole-book renderings, so it can prefer the language's main resource.
+ */
 export function pickRenderingPerBook<T extends SelectableRendering>(
   renderings: readonly T[],
 ): Map<string, T> {
+  const preferredType = mainResourceType(renderings);
   const picked = new Map<string, T>();
 
   for (const [bookSlug, bookRenderings] of groupRenderingsByBookSlug(renderings)) {
-    const rendering = pickRendering(bookRenderings, { bookSlug });
+    const rendering = pickRendering(bookRenderings, { bookSlug, preferredType });
     if (rendering) picked.set(bookSlug, rendering);
   }
 

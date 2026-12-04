@@ -35,7 +35,7 @@ import {
   parseWholeBookJson,
   withOfflineBookIdentity,
 } from '@/domain/whole-book-parser';
-import { getLanguageBookSlugs } from '@/features/catalog/books';
+import { getLanguageBookSlugs, getMainResourceType } from '@/features/catalog/books';
 import type { ScriptureRendering } from '@/types/catalog';
 import type { DownloadOutcome } from '@/types/download';
 import type { OfflineBook, ResolvedBookContent } from '@/types/offline';
@@ -57,9 +57,12 @@ async function fetchBookContent(
   languageCode: string,
   bookSlug: string,
 ): Promise<ResolvedBookContent> {
-  const renderings = await catalogApi.getBookRenderings(languageCode, bookSlug);
+  const [renderings, preferredType] = await Promise.all([
+    catalogApi.getBookRenderings(languageCode, bookSlug),
+    getMainResourceType(languageCode),
+  ]);
 
-  const rendering = pickRendering(renderings, { bookSlug });
+  const rendering = pickRendering(renderings, { bookSlug, preferredType });
   if (!rendering?.url) {
     throw new Error('Book content not found');
   }
@@ -200,11 +203,15 @@ export async function getChapterScriptureFileSizeBytes(
   const record = await getScriptureChapterRecord(languageCode, bookSlug, chapter);
   if (record) return record.byteSize;
 
-  const renderings = await catalogApi.getChapterRenderings(languageCode, bookSlug, chapter);
+  const [renderings, preferredType] = await Promise.all([
+    catalogApi.getChapterRenderings(languageCode, bookSlug, chapter),
+    getMainResourceType(languageCode),
+  ]);
 
   const rendering = pickRendering(renderings, {
     bookSlug,
     requireChapter: true,
+    preferredType,
   });
 
   return rendering?.fileSizeBytes ?? 0;
@@ -236,11 +243,15 @@ export async function downloadChapterScripture(
 ): Promise<DownloadOutcome> {
   await ensureOfflineRootExists();
 
-  const renderings = await catalogApi.getChapterRenderings(languageCode, bookSlug, chapter);
+  const [renderings, preferredType] = await Promise.all([
+    catalogApi.getChapterRenderings(languageCode, bookSlug, chapter),
+    getMainResourceType(languageCode),
+  ]);
 
   const rendering = pickRendering(renderings, {
     bookSlug,
     requireChapter: true,
+    preferredType,
   });
 
   if (!rendering?.chapter || !rendering.url) {

@@ -2,6 +2,7 @@ import { catalogApi } from '@/api/catalog';
 import { fetchRenderedContent } from '@/api/content-fetch';
 import { buildChapterContentFromHtml } from '@/domain/chapter-html-parser';
 import { pickRendering } from '@/domain/resource-selection';
+import { getMainResourceType } from '@/features/catalog/books';
 import { loadOfflineChapterHtml } from '@/features/downloads/offline-scripture';
 import type { ChapterContent } from '@/types/reading';
 import { localFirst } from '@/utils/source-strategy';
@@ -21,11 +22,15 @@ async function fetchChapterContent(
   bookSlug: string,
   chapter: number,
 ): Promise<ChapterContent> {
-  const renderings = await catalogApi.getChapterRenderings(languageCode, bookSlug, chapter);
+  const [renderings, preferredType] = await Promise.all([
+    catalogApi.getChapterRenderings(languageCode, bookSlug, chapter),
+    getMainResourceType(languageCode),
+  ]);
 
   const rendering = pickRendering(renderings, {
     bookSlug,
     requireChapter: true,
+    preferredType,
   });
   if (!rendering?.chapter) {
     throw new Error('Chapter not found');

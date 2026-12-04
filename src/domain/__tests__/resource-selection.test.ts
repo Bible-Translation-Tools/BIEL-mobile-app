@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bookByteSizesFromRenderings,
   groupRenderingsByBookSlug,
+  mainResourceType,
   pickRenderingPerBook,
 } from '@/domain/resource-selection';
 import type { ScriptureRendering } from '@/types/catalog';
@@ -55,24 +56,58 @@ describe('bookByteSizesFromRenderings', () => {
   });
 });
 
+describe('mainResourceType', () => {
+  it('picks the resource with the most books', () => {
+    expect(
+      mainResourceType([
+        rendering({ bookSlug: 'gen', resourceType: 'reg' }),
+        rendering({ bookSlug: 'exo', resourceType: 'reg' }),
+        rendering({ bookSlug: 'gen', resourceType: 'ulb' }),
+      ]),
+    ).toBe('reg');
+  });
+
+  it('breaks ties by priority, then by name', () => {
+    expect(
+      mainResourceType([
+        rendering({ bookSlug: 'gen', resourceType: 'ulb' }),
+        rendering({ bookSlug: 'gen', resourceType: 'f10' }),
+      ]),
+    ).toBe('f10');
+    expect(
+      mainResourceType([
+        rendering({ bookSlug: 'gen', resourceType: 'nav' }),
+        rendering({ bookSlug: 'gen', resourceType: 'avd' }),
+      ]),
+    ).toBe('avd');
+  });
+});
+
 describe('pickRenderingPerBook', () => {
-  it('picks the rendering the reader opens for each book', () => {
+  it('reads every book the main resource has from it', () => {
     const picked = pickRenderingPerBook([
-      rendering({ bookSlug: 'mat', resourceType: 'ulb', bookName: 'Matthew' }),
-      rendering({ bookSlug: 'mat', resourceType: 'f10', bookName: 'Matthieu' }),
-      rendering({ bookSlug: 'gen', resourceType: 'udb', bookName: 'Genèse (udb)' }),
-      rendering({ bookSlug: 'gen', resourceType: 'ulb', bookName: 'Genèse' }),
+      rendering({ bookSlug: 'gen', resourceType: 'reg', bookName: 'Genesis (reg)' }),
+      rendering({ bookSlug: 'exo', resourceType: 'reg', bookName: 'Exodus (reg)' }),
+      rendering({ bookSlug: 'exo', resourceType: 'ulb', bookName: 'Exodus (ulb)' }),
     ]);
 
-    expect([...picked].map(([slug, item]) => [slug, item.bookName])).toEqual([
-      ['MAT', 'Matthieu'],
-      ['GEN', 'Genèse'],
+    expect(picked.get('EXO')?.bookName).toBe('Exodus (reg)');
+  });
+
+  it('falls back to the priority order for books the main resource lacks', () => {
+    const picked = pickRenderingPerBook([
+      rendering({ bookSlug: 'gen', resourceType: 'reg' }),
+      rendering({ bookSlug: 'exo', resourceType: 'reg' }),
+      rendering({ bookSlug: 'jhn', resourceType: 'udb', bookName: 'John (udb)' }),
+      rendering({ bookSlug: 'jhn', resourceType: 'ulb', bookName: 'John (ulb)' }),
     ]);
+
+    expect(picked.get('JHN')?.bookName).toBe('John (ulb)');
   });
 
   it('picks the same rendering whatever order the catalog returns', () => {
-    const avd = rendering({ bookSlug: 'gen', resourceType: 'avd', bookName: 'التكوين (avd)' });
-    const nav = rendering({ bookSlug: 'gen', resourceType: 'nav', bookName: 'التكوين (nav)' });
+    const avd = rendering({ bookSlug: 'gen', resourceType: 'avd' });
+    const nav = rendering({ bookSlug: 'gen', resourceType: 'nav' });
 
     expect(pickRenderingPerBook([avd, nav]).get('GEN')).toBe(avd);
     expect(pickRenderingPerBook([nav, avd]).get('GEN')).toBe(avd);
