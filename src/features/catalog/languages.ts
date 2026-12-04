@@ -1,21 +1,8 @@
 import { catalogApi } from '@/api/catalog';
 import { listLanguageCatalog, listLanguagesWithDownloads, replaceLanguageCatalog } from '@/db';
+import { TEXT_RESOURCE_TYPES } from '@/domain/resource-selection';
 import type { CatalogLanguage } from '@/types/catalog';
 import type { LanguageItem } from '@/types/language';
-
-/** Resource types that represent readable scripture / text content */
-const TEXT_RESOURCE_TYPES = new Set([
-  'reg',
-  'ulb',
-  'udb',
-  'avd',
-  'nav',
-  'blv',
-  'f10',
-  'rsb',
-  'bc',
-  'uhb',
-]);
 
 function mapCatalogLanguageToItem(language: CatalogLanguage, hasAudio = false): LanguageItem {
   const resourceTypes = new Set(language.resourceTypes);
@@ -24,7 +11,7 @@ function mapCatalogLanguageToItem(language: CatalogLanguage, hasAudio = false): 
     code: language.code,
     name: language.englishName,
     nationalName: language.nationalName || language.englishName,
-    hasText: [...TEXT_RESOURCE_TYPES].some((type) => resourceTypes.has(type)),
+    hasText: TEXT_RESOURCE_TYPES.some((type) => resourceTypes.has(type)),
     hasAudio,
     downloadStatus: 'pending',
   };

@@ -2,29 +2,36 @@ import type { ScriptureRendering } from '@/types/catalog';
 
 import { normalizeBookSlug } from './book-slug';
 
-const RESOURCE_PRIORITY = ['f10', 'ulb', 'reg', 'nav'] as const;
+/**
+ * The resource types that are Bible text, in the order a language picks the one it reads from.
+ * A language has text if it has any of them.
+ */
+export const TEXT_RESOURCE_TYPES: readonly string[] = [
+  'f10',
+  'ulb',
+  'reg',
+  'nav',
+  'avd',
+  'bc',
+  'blv',
+  'rsb',
+  'udb',
+  'uhb',
+];
 
 type SelectableRendering = Pick<ScriptureRendering, 'resourceType' | 'bookSlug'> &
   Partial<Pick<ScriptureRendering, 'chapter'>>;
 
 /**
- * The one resource a language reads from: the first type in {@link RESOURCE_PRIORITY} order
- * (`f10` → `ulb` → `reg` → `nav`) that it has, else the first other type by name. Books and
- * chapters come only from this resource, never from a lower one, so a language never mixes
- * translations. Takes the language's whole-book renderings.
+ * The one resource a language reads from: the first of {@link TEXT_RESOURCE_TYPES} that it has.
+ * Books and chapters come only from this resource, never from a lower one, so a language never
+ * mixes translations. Takes the language's whole-book renderings.
  */
 export function languageResourceType(
   renderings: readonly Pick<ScriptureRendering, 'resourceType'>[],
 ): string | null {
-  const [first] = [...new Set(renderings.map((item) => item.resourceType))].sort(
-    (a, b) => priorityRank(a) - priorityRank(b) || a.localeCompare(b),
-  );
-  return first ?? null;
-}
-
-function priorityRank(resourceType: string): number {
-  const index = (RESOURCE_PRIORITY as readonly string[]).indexOf(resourceType);
-  return index === -1 ? RESOURCE_PRIORITY.length : index;
+  const types = new Set(renderings.map((item) => item.resourceType));
+  return TEXT_RESOURCE_TYPES.find((type) => types.has(type)) ?? null;
 }
 
 /**

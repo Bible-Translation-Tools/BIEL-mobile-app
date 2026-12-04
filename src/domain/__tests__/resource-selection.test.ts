@@ -64,13 +64,11 @@ describe('languageResourceType', () => {
     ).toBe('f10');
   });
 
-  it('takes the first type by name when none is in the priority list', () => {
+  it('never picks a type that is not Bible text', () => {
     expect(
-      languageResourceType([
-        rendering({ resourceType: 'rsb' }),
-        rendering({ resourceType: 'blv' }),
-      ]),
-    ).toBe('blv');
+      languageResourceType([rendering({ resourceType: 'tw' }), rendering({ resourceType: 'rsb' })]),
+    ).toBe('rsb');
+    expect(languageResourceType([rendering({ resourceType: 'tw' })])).toBeNull();
   });
 });
 
