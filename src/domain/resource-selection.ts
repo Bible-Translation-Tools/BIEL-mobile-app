@@ -25,11 +25,11 @@ export const TEXT_RESOURCE_TYPES: readonly string[] = [
 export const GATEWAY_RESOURCE_ORDER: readonly string[] = [
   'nav',
   'avd',
-  'blv',
   'f10',
   'rsb',
   'uhb',
   'ulb',
+  'blv',
   'reg',
   'udb',
 ];
