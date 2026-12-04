@@ -41,8 +41,8 @@ type GestureContext = {
 
 function windowEntries(chapterWindow: ChapterWindow | null): ChapterContent[] {
   if (!chapterWindow) return [];
-  const { prev, active, next } = chapterWindow;
-  return [prev, active, next].filter((item): item is ChapterContent => item != null);
+  const { before, active, after } = chapterWindow;
+  return [...before].reverse().concat(active, after);
 }
 
 function focusLayoutOf(

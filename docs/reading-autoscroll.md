@@ -32,7 +32,7 @@ flowchart LR
 | `src/components/reading/chapter-item.tsx` | Measures verse Y positions and reports them via `onVerseLayout` |
 | `src/components/reading/audio-play-button.tsx` | Drives `onCurrentVerseChange`, `onCurrentChapterChange`, panel height |
 
-The reading list is a Reanimated `Animated.ScrollView` in `read.tsx` that mounts at most three chapters: the active one and its neighbors. Do not add `removeClippedSubviews` or other virtualization without re-validating auto-scroll.
+The reading list is a Reanimated `Animated.ScrollView` in `read.tsx` that mounts at most five chapters: the active one and up to two on each side. Do not add `removeClippedSubviews` or other virtualization without re-validating auto-scroll.
 
 ## Playback state
 
@@ -143,7 +143,7 @@ The text-size refactor introduced a scroll path that did not work end-to-end:
 - Layout refresh when text size changes
 - Re-scroll when layouts update for the playing chapter
 
-The chapter-focus change later replaced the `FlatList` with a three-chapter `ScrollView` and replaced `measureLayout` with chapter `onLayout` spans.
+The chapter-focus change later replaced the `FlatList` with a `ScrollView` of a few mounted chapters and replaced `measureLayout` with chapter `onLayout` spans.
 
 ### Approaches to avoid without testing
 
