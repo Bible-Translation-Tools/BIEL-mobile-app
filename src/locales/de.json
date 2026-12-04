@@ -78,7 +78,7 @@
     "nextVerse": "Nächster Vers",
     "volume": "Lautstärke",
     "partOfFullBookTitle": "Teil des vollständigen Buch-Downloads",
-    "partOfFullBookMessage": "Dieses Kapitel ist offline verfügbar, weil das gesamte Buch heruntergeladen wurde. Entfernen Sie es in der Buchliste.",
+    "partOfFullBookMessage": "Der Text dieses Kapitels gehört zu Ihrem Download von {{book}}. Um ihn zu entfernen, löschen Sie das ganze Buch in der Buchliste oder in der Download-Bibliothek.",
     "audioPlayer": "Audioplayer",
     "closeAudioPlayer": "Audioplayer schließen",
     "openAudioPlayer": "Audioplayer öffnen",

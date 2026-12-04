@@ -6,6 +6,8 @@ import { loadOfflineChapterNumbers } from '@/features/downloads/offline-scriptur
 import type { ChapterItem } from '@/types/book';
 import { cacheFirst } from '@/utils/source-strategy';
 
+import { getLanguageResourceType } from './books';
+
 async function loadMergedOfflineChapterNumbers(
   languageCode: string,
   bookSlug: string,
@@ -18,7 +20,10 @@ async function loadMergedOfflineChapterNumbers(
 }
 
 async function fetchChapterNumbers(languageCode: string, bookSlug: string): Promise<number[]> {
-  const chapterNumbers = new Set(await catalogApi.getChapterNumbersForBook(languageCode, bookSlug));
+  const resourceType = await getLanguageResourceType(languageCode);
+  const chapterNumbers = new Set(
+    await catalogApi.getChapterNumbersForBook(languageCode, bookSlug, resourceType),
+  );
   const sorted = [...chapterNumbers].sort((a, b) => a - b);
   if (sorted.length > 0) {
     await saveChapterCatalog(languageCode, normalizeBookSlug(bookSlug), 'text', sorted).catch(

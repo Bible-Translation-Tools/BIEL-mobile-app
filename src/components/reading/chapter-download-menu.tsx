@@ -63,7 +63,10 @@ export const ChapterDownloadMenu = memo(function ChapterDownloadMenu({
 
     if (scriptureStatus === 'downloaded') {
       if (!scriptureStandalone) {
-        Alert.alert(t('partOfFullBookTitle'), t('partOfFullBookMessage'));
+        Alert.alert(
+          t('partOfFullBookTitle'),
+          t('partOfFullBookMessage', { book: bookName ?? bookSlug }),
+        );
         return;
       }
 
@@ -73,6 +76,8 @@ export const ChapterDownloadMenu = memo(function ChapterDownloadMenu({
 
     await startScriptureDownload();
   }, [
+    bookName,
+    bookSlug,
     cancelScriptureDownload,
     deleteScriptureDownload,
     scriptureStandalone,
