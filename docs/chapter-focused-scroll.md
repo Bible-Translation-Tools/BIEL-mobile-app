@@ -28,7 +28,9 @@ The same rules apply going up.
 
 ## Chapter window
 
-`useReaderScroll` holds a `ChapterWindow`: `{ prev, active, next }`. Only these three chapters are mounted. Chapters up to two on each side are kept in a cache, so moving to a neighbor is synchronous and its own neighbor is usually ready.
+`useReaderScroll` holds a `ChapterWindow`: `{ before, active, after }`, with up to two fetched chapters on each side, nearest first. Only these chapters are mounted, and the same two on each side are kept in a cache, so moving to a neighbor is synchronous.
+
+Two are mounted on each side, not one, so that a neighbor has the chapter beyond it laid out. A neighbor's rest band is the one it rests in once it has focus, with a peek of both of its own neighbors. For a chapter shorter than the viewport, such as Psalm 117, that band is a single offset, its top minus `peekAbove`, and the list shows the chapter after it below. With only one neighbor mounted, the list could not reach that offset before the window moved on: a flick back from Psalm 118 stopped at the top of the content, a drag back could never pass the flip point, and the list rested 72dp off once Psalm 116 mounted.
 
 `setActiveChapter(chapter)` is the only way to move the window. `activeChapter` is the one source for the toolbar title, download context, reading checkpoint, and audio prev/next.
 
