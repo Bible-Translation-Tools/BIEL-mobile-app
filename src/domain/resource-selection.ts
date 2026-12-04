@@ -18,10 +18,21 @@ export const TEXT_RESOURCE_TYPES: readonly string[] = [
   'udb',
 ];
 
-/** The same order with `reg` moved to just after `ulb`: gateway languages read ulb before reg. */
-const GATEWAY_RESOURCE_ORDER: readonly string[] = TEXT_RESOURCE_TYPES.flatMap((type) =>
-  type === 'reg' ? [] : type === 'ulb' ? ['ulb', 'reg'] : [type],
-);
+/**
+ * The order for gateway languages, which read ulb before reg. Holds the same types as
+ * {@link TEXT_RESOURCE_TYPES}.
+ */
+export const GATEWAY_RESOURCE_ORDER: readonly string[] = [
+  'nav',
+  'avd',
+  'blv',
+  'f10',
+  'rsb',
+  'uhb',
+  'ulb',
+  'reg',
+  'udb',
+];
 
 type SelectableRendering = Pick<ScriptureRendering, 'resourceType' | 'bookSlug'> &
   Partial<Pick<ScriptureRendering, 'chapter'>>;

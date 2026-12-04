@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   bookByteSizesFromRenderings,
+  GATEWAY_RESOURCE_ORDER,
   groupRenderingsByBookSlug,
   languageResourceType,
   pickRendering,
@@ -90,6 +91,10 @@ describe('languageResourceType', () => {
 
     expect(languageResourceType(both)).toBe('reg');
     expect(languageResourceType(both, true)).toBe('ulb');
+  });
+
+  it('ranks the same types for gateway languages as for the rest', () => {
+    expect([...GATEWAY_RESOURCE_ORDER].sort()).toEqual([...TEXT_RESOURCE_TYPES].sort());
   });
 
   it('keeps every other type in place for a gateway language', () => {
