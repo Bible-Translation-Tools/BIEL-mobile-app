@@ -18,7 +18,11 @@ const NO_CHAPTERS: number[] = [];
 /** How many chapters on each side of the active one stay fetched, so moving on is instant. */
 const CACHE_REACH = 2;
 
-function getAdjacentChapter(available: number[], chapter: number, step: -1 | 1): number | null {
+export function getAdjacentChapter(
+  available: number[],
+  chapter: number,
+  step: -1 | 1,
+): number | null {
   const index = available.indexOf(chapter);
   if (index === -1) return null;
   return available[index + step] ?? null;
