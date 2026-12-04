@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { getChaptersForBook } from '@/features/catalog';
 import { isChapterAudioDownloaded } from '@/features/downloads';
 import { getChapterContent } from '@/features/reading';
+import { useOnReconnect } from '@/hooks/use-on-reconnect';
 import type { ChapterContent } from '@/types/reading';
 
 /** The chapter being read and the neighbors mounted around it. Nothing else stays mounted. */
@@ -88,6 +89,7 @@ export function useReaderScroll(
   const [error, setError] = useState<string | null>(null);
   const [failedChapters, setFailedChapters] = useState<ReadonlySet<number>>(new Set());
   const [audioOnlyFallback, setAudioOnlyFallback] = useState(false);
+  const [reconnects, setReconnects] = useState(0);
   const cacheRef = useRef<ChapterCache | null>(null);
   const requestedChapterRef = useRef<number | null>(null);
 
@@ -167,6 +169,12 @@ export function useReaderScroll(
   const nextChapter =
     activeChapter == null ? null : getAdjacentChapter(availableChapters, activeChapter, 1);
 
+  // A neighbor that failed offline would otherwise stay unavailable until the chapter changes.
+  useOnReconnect(() => {
+    setFailedChapters(new Set());
+    setReconnects((count) => count + 1);
+  });
+
   useEffect(() => {
     const cache = cacheRef.current;
     if (!cache || activeChapter == null) return;
@@ -193,7 +201,7 @@ export function useReaderScroll(
     fill(prevChapter, 'prev');
     fill(nextChapter, 'next');
     for (const chapter of reach) cache.load(chapter).catch(() => {});
-  }, [activeChapter, prevChapter, nextChapter, availableChapters]);
+  }, [activeChapter, prevChapter, nextChapter, availableChapters, reconnects]);
 
   const nextChapterUnavailable = nextChapter != null && failedChapters.has(nextChapter);
 
