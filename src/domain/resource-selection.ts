@@ -2,14 +2,14 @@ import type { ScriptureRendering } from '@/types/catalog';
 
 import { normalizeBookSlug } from './book-slug';
 
-const RESOURCE_PRIORITY = ['ulb', 'udb', 'reg'] as const;
+const RESOURCE_PRIORITY = ['f10', 'ulb', 'udb', 'reg'] as const;
 
 type SelectableRendering = Pick<ScriptureRendering, 'resourceType' | 'bookSlug' | 'chapter'>;
 
 /**
  * Chooses the best scriptural rendering from catalog renderings.
  *
- * Prefers types in {@link RESOURCE_PRIORITY} order (`ulb` → `udb` → `reg`). When several
+ * Prefers types in {@link RESOURCE_PRIORITY} order (`f10` → `ulb` → `udb` → `reg`). When several
  * candidates share a type, prefers the one whose `bookSlug` matches
  * `bookSlug` (case-insensitive). Falls back to the first remaining candidate
  * if no priority type matches.
