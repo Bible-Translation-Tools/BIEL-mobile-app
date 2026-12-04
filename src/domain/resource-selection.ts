@@ -2,14 +2,14 @@ import type { ScriptureRendering } from '@/types/catalog';
 
 import { normalizeBookSlug } from './book-slug';
 
-const RESOURCE_PRIORITY = ['f10', 'ulb', 'reg', 'udb'] as const;
+const RESOURCE_PRIORITY = ['f10', 'ulb', 'reg', 'nav'] as const;
 
 type SelectableRendering = Pick<ScriptureRendering, 'resourceType' | 'bookSlug'> &
   Partial<Pick<ScriptureRendering, 'chapter'>>;
 
 /**
  * The one resource a language reads from: the first type in {@link RESOURCE_PRIORITY} order
- * (`f10` → `ulb` → `reg` → `udb`) that it has, else the first other type by name. Books and
+ * (`f10` → `ulb` → `reg` → `nav`) that it has, else the first other type by name. Books and
  * chapters come only from this resource, never from a lower one, so a language never mixes
  * translations. Takes the language's whole-book renderings.
  */

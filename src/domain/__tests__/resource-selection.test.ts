@@ -67,10 +67,10 @@ describe('languageResourceType', () => {
   it('takes the first type by name when none is in the priority list', () => {
     expect(
       languageResourceType([
-        rendering({ resourceType: 'nav' }),
-        rendering({ resourceType: 'avd' }),
+        rendering({ resourceType: 'rsb' }),
+        rendering({ resourceType: 'blv' }),
       ]),
-    ).toBe('avd');
+    ).toBe('blv');
   });
 });
 
@@ -88,11 +88,11 @@ describe('pickRenderingPerBook', () => {
   });
 
   it('picks the same resource whatever order the catalog returns', () => {
-    const avd = rendering({ bookSlug: 'gen', resourceType: 'avd' });
-    const nav = rendering({ bookSlug: 'gen', resourceType: 'nav' });
+    const blv = rendering({ bookSlug: 'gen', resourceType: 'blv' });
+    const rsb = rendering({ bookSlug: 'gen', resourceType: 'rsb' });
 
-    expect(pickRenderingPerBook([avd, nav]).get('GEN')).toBe(avd);
-    expect(pickRenderingPerBook([nav, avd]).get('GEN')).toBe(avd);
+    expect(pickRenderingPerBook([blv, rsb]).get('GEN')).toBe(blv);
+    expect(pickRenderingPerBook([rsb, blv]).get('GEN')).toBe(blv);
   });
 });
 
