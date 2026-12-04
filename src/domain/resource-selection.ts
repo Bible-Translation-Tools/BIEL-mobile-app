@@ -8,10 +8,10 @@ import { normalizeBookSlug } from './book-slug';
  */
 export const TEXT_RESOURCE_TYPES: readonly string[] = [
   'reg',
+  'nav',
   'avd',
   'blv',
   'f10',
-  'nav',
   'rsb',
   'uhb',
   'ulb',
