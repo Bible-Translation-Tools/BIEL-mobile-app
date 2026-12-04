@@ -7,16 +7,15 @@ import { normalizeBookSlug } from './book-slug';
  * A language has text if it has any of them.
  */
 export const TEXT_RESOURCE_TYPES: readonly string[] = [
-  'f10',
-  'ulb',
   'reg',
-  'nav',
   'avd',
-  'bc',
   'blv',
+  'f10',
+  'nav',
   'rsb',
-  'udb',
   'uhb',
+  'ulb',
+  'udb',
 ];
 
 type SelectableRendering = Pick<ScriptureRendering, 'resourceType' | 'bookSlug'> &

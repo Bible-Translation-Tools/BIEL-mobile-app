@@ -6,8 +6,12 @@ import {
   languageResourceType,
   pickRendering,
   pickRenderingPerBook,
+  TEXT_RESOURCE_TYPES,
 } from '@/domain/resource-selection';
 import type { ScriptureRendering } from '@/types/catalog';
+
+/** The two highest-ranked text types, so the tests follow the list's order. */
+const [HIGHER, LOWER] = TEXT_RESOURCE_TYPES;
 
 function rendering(overrides: Partial<ScriptureRendering>): ScriptureRendering {
   return {
@@ -39,9 +43,9 @@ describe('groupRenderingsByBookSlug', () => {
 describe('bookByteSizesFromRenderings', () => {
   it('uses the size of the language resource and skips books it lacks', () => {
     const sizes = bookByteSizesFromRenderings([
-      rendering({ bookSlug: 'gen', resourceType: 'udb', fileSizeBytes: 200 }),
-      rendering({ bookSlug: 'gen', resourceType: 'ulb', fileSizeBytes: 100 }),
-      rendering({ bookSlug: 'exo', resourceType: 'reg', fileSizeBytes: 300 }),
+      rendering({ bookSlug: 'gen', resourceType: LOWER, fileSizeBytes: 200 }),
+      rendering({ bookSlug: 'gen', resourceType: HIGHER, fileSizeBytes: 100 }),
+      rendering({ bookSlug: 'exo', resourceType: LOWER, fileSizeBytes: 300 }),
     ]);
 
     expect(sizes).toEqual(new Map([['GEN', 100]]));
@@ -56,12 +60,11 @@ describe('languageResourceType', () => {
   it('takes the highest-priority resource the language has, however few books it has', () => {
     expect(
       languageResourceType([
-        rendering({ bookSlug: 'gen', resourceType: 'reg' }),
-        rendering({ bookSlug: 'exo', resourceType: 'reg' }),
-        rendering({ bookSlug: 'mat', resourceType: 'ulb' }),
-        rendering({ bookSlug: 'jhn', resourceType: 'f10' }),
+        rendering({ bookSlug: 'gen', resourceType: LOWER }),
+        rendering({ bookSlug: 'exo', resourceType: LOWER }),
+        rendering({ bookSlug: 'jhn', resourceType: HIGHER }),
       ]),
-    ).toBe('f10');
+    ).toBe(HIGHER);
   });
 
   it('never picks a type that is not Bible text', () => {
@@ -75,22 +78,22 @@ describe('languageResourceType', () => {
 describe('pickRenderingPerBook', () => {
   it('keeps only the books of the language resource', () => {
     const picked = pickRenderingPerBook([
-      rendering({ bookSlug: 'gen', resourceType: 'reg', bookName: 'Genesis (reg)' }),
-      rendering({ bookSlug: 'mat', resourceType: 'reg', bookName: 'Matthew (reg)' }),
-      rendering({ bookSlug: 'mat', resourceType: 'ulb', bookName: 'Matthew (ulb)' }),
+      rendering({ bookSlug: 'gen', resourceType: LOWER, bookName: 'Genesis (lower)' }),
+      rendering({ bookSlug: 'mat', resourceType: LOWER, bookName: 'Matthew (lower)' }),
+      rendering({ bookSlug: 'mat', resourceType: HIGHER, bookName: 'Matthew (higher)' }),
     ]);
 
     expect([...picked].map(([slug, item]) => [slug, item.bookName])).toEqual([
-      ['MAT', 'Matthew (ulb)'],
+      ['MAT', 'Matthew (higher)'],
     ]);
   });
 
   it('picks the same resource whatever order the catalog returns', () => {
-    const blv = rendering({ bookSlug: 'gen', resourceType: 'blv' });
-    const rsb = rendering({ bookSlug: 'gen', resourceType: 'rsb' });
+    const higher = rendering({ bookSlug: 'gen', resourceType: HIGHER });
+    const lower = rendering({ bookSlug: 'gen', resourceType: LOWER });
 
-    expect(pickRenderingPerBook([blv, rsb]).get('GEN')).toBe(blv);
-    expect(pickRenderingPerBook([rsb, blv]).get('GEN')).toBe(blv);
+    expect(pickRenderingPerBook([higher, lower]).get('GEN')).toBe(higher);
+    expect(pickRenderingPerBook([lower, higher]).get('GEN')).toBe(higher);
   });
 });
 
