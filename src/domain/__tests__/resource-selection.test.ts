@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   bookByteSizesFromRenderings,
   groupRenderingsByBookSlug,
-  mainResourceType,
+  languageResourceType,
+  pickRendering,
   pickRenderingPerBook,
 } from '@/domain/resource-selection';
 import type { ScriptureRendering } from '@/types/catalog';
@@ -36,19 +37,14 @@ describe('groupRenderingsByBookSlug', () => {
 });
 
 describe('bookByteSizesFromRenderings', () => {
-  it('uses the size of the preferred rendering for each book', () => {
+  it('uses the size of the language resource and skips books it lacks', () => {
     const sizes = bookByteSizesFromRenderings([
       rendering({ bookSlug: 'gen', resourceType: 'udb', fileSizeBytes: 200 }),
       rendering({ bookSlug: 'gen', resourceType: 'ulb', fileSizeBytes: 100 }),
       rendering({ bookSlug: 'exo', resourceType: 'reg', fileSizeBytes: 300 }),
     ]);
 
-    expect(sizes).toEqual(
-      new Map([
-        ['GEN', 100],
-        ['EXO', 300],
-      ]),
-    );
+    expect(sizes).toEqual(new Map([['GEN', 100]]));
   });
 
   it('omits books whose preferred rendering has no size', () => {
@@ -56,60 +52,52 @@ describe('bookByteSizesFromRenderings', () => {
   });
 });
 
-describe('mainResourceType', () => {
-  it('picks the resource with the most books', () => {
+describe('languageResourceType', () => {
+  it('takes the highest-priority resource the language has, however few books it has', () => {
     expect(
-      mainResourceType([
+      languageResourceType([
         rendering({ bookSlug: 'gen', resourceType: 'reg' }),
         rendering({ bookSlug: 'exo', resourceType: 'reg' }),
-        rendering({ bookSlug: 'gen', resourceType: 'ulb' }),
-      ]),
-    ).toBe('reg');
-  });
-
-  it('breaks ties by priority, then by name', () => {
-    expect(
-      mainResourceType([
-        rendering({ bookSlug: 'gen', resourceType: 'ulb' }),
-        rendering({ bookSlug: 'gen', resourceType: 'f10' }),
+        rendering({ bookSlug: 'mat', resourceType: 'ulb' }),
+        rendering({ bookSlug: 'jhn', resourceType: 'f10' }),
       ]),
     ).toBe('f10');
+  });
+
+  it('takes the first type by name when none is in the priority list', () => {
     expect(
-      mainResourceType([
-        rendering({ bookSlug: 'gen', resourceType: 'nav' }),
-        rendering({ bookSlug: 'gen', resourceType: 'avd' }),
+      languageResourceType([
+        rendering({ resourceType: 'nav' }),
+        rendering({ resourceType: 'avd' }),
       ]),
     ).toBe('avd');
   });
 });
 
 describe('pickRenderingPerBook', () => {
-  it('reads every book the main resource has from it', () => {
+  it('keeps only the books of the language resource', () => {
     const picked = pickRenderingPerBook([
       rendering({ bookSlug: 'gen', resourceType: 'reg', bookName: 'Genesis (reg)' }),
-      rendering({ bookSlug: 'exo', resourceType: 'reg', bookName: 'Exodus (reg)' }),
-      rendering({ bookSlug: 'exo', resourceType: 'ulb', bookName: 'Exodus (ulb)' }),
+      rendering({ bookSlug: 'mat', resourceType: 'reg', bookName: 'Matthew (reg)' }),
+      rendering({ bookSlug: 'mat', resourceType: 'ulb', bookName: 'Matthew (ulb)' }),
     ]);
 
-    expect(picked.get('EXO')?.bookName).toBe('Exodus (reg)');
-  });
-
-  it('falls back to the priority order for books the main resource lacks', () => {
-    const picked = pickRenderingPerBook([
-      rendering({ bookSlug: 'gen', resourceType: 'reg' }),
-      rendering({ bookSlug: 'exo', resourceType: 'reg' }),
-      rendering({ bookSlug: 'jhn', resourceType: 'udb', bookName: 'John (udb)' }),
-      rendering({ bookSlug: 'jhn', resourceType: 'ulb', bookName: 'John (ulb)' }),
+    expect([...picked].map(([slug, item]) => [slug, item.bookName])).toEqual([
+      ['MAT', 'Matthew (ulb)'],
     ]);
-
-    expect(picked.get('JHN')?.bookName).toBe('John (ulb)');
   });
 
-  it('picks the same rendering whatever order the catalog returns', () => {
+  it('picks the same resource whatever order the catalog returns', () => {
     const avd = rendering({ bookSlug: 'gen', resourceType: 'avd' });
     const nav = rendering({ bookSlug: 'gen', resourceType: 'nav' });
 
     expect(pickRenderingPerBook([avd, nav]).get('GEN')).toBe(avd);
     expect(pickRenderingPerBook([nav, avd]).get('GEN')).toBe(avd);
+  });
+});
+
+describe('pickRendering', () => {
+  it('returns nothing when the book lacks the language resource', () => {
+    expect(pickRendering([rendering({ resourceType: 'reg' })], { resourceType: 'ulb' })).toBeNull();
   });
 });

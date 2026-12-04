@@ -35,7 +35,7 @@ import {
   parseWholeBookJson,
   withOfflineBookIdentity,
 } from '@/domain/whole-book-parser';
-import { getLanguageBookSlugs, getMainResourceType } from '@/features/catalog/books';
+import { getLanguageBookSlugs, getLanguageResourceType } from '@/features/catalog/books';
 import type { ScriptureRendering } from '@/types/catalog';
 import type { DownloadOutcome } from '@/types/download';
 import type { OfflineBook, ResolvedBookContent } from '@/types/offline';
@@ -57,12 +57,12 @@ async function fetchBookContent(
   languageCode: string,
   bookSlug: string,
 ): Promise<ResolvedBookContent> {
-  const [renderings, preferredType] = await Promise.all([
+  const [renderings, resourceType] = await Promise.all([
     catalogApi.getBookRenderings(languageCode, bookSlug),
-    getMainResourceType(languageCode),
+    getLanguageResourceType(languageCode),
   ]);
 
-  const rendering = pickRendering(renderings, { bookSlug, preferredType });
+  const rendering = pickRendering(renderings, { bookSlug, resourceType });
   if (!rendering?.url) {
     throw new Error('Book content not found');
   }
@@ -203,15 +203,15 @@ export async function getChapterScriptureFileSizeBytes(
   const record = await getScriptureChapterRecord(languageCode, bookSlug, chapter);
   if (record) return record.byteSize;
 
-  const [renderings, preferredType] = await Promise.all([
+  const [renderings, resourceType] = await Promise.all([
     catalogApi.getChapterRenderings(languageCode, bookSlug, chapter),
-    getMainResourceType(languageCode),
+    getLanguageResourceType(languageCode),
   ]);
 
   const rendering = pickRendering(renderings, {
     bookSlug,
     requireChapter: true,
-    preferredType,
+    resourceType,
   });
 
   return rendering?.fileSizeBytes ?? 0;
@@ -243,15 +243,15 @@ export async function downloadChapterScripture(
 ): Promise<DownloadOutcome> {
   await ensureOfflineRootExists();
 
-  const [renderings, preferredType] = await Promise.all([
+  const [renderings, resourceType] = await Promise.all([
     catalogApi.getChapterRenderings(languageCode, bookSlug, chapter),
-    getMainResourceType(languageCode),
+    getLanguageResourceType(languageCode),
   ]);
 
   const rendering = pickRendering(renderings, {
     bookSlug,
     requireChapter: true,
-    preferredType,
+    resourceType,
   });
 
   if (!rendering?.chapter || !rendering.url) {

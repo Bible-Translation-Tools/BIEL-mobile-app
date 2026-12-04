@@ -97,12 +97,20 @@ export function createGraphqlCatalogApi(): BielCatalogApi {
       }));
     },
 
-    async getChapterNumbersForBook(languageCode: string, bookSlug: string) {
+    async getChapterNumbersForBook(
+      languageCode: string,
+      bookSlug: string,
+      resourceType: string | null,
+    ) {
       const data = await graphqlRequest<ChaptersQueryResult>(CHAPTERS_FOR_BOOK_QUERY, {
         languageCode,
         bookSlug,
       });
       return data.scriptural_rendering_metadata
+        .filter(
+          (item) =>
+            resourceType == null || item.rendered_content.content.resource_type === resourceType,
+        )
         .map((item) => item.chapter)
         .filter((chapter): chapter is number => chapter != null);
     },

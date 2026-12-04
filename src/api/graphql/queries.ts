@@ -208,6 +208,11 @@ export const CHAPTERS_FOR_BOOK_QUERY = `
       order_by: [{ chapter: asc }]
     ) {
       chapter
+      rendered_content {
+        content {
+          resource_type
+        }
+      }
     }
   }
 `;

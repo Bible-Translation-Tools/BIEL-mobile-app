@@ -10,7 +10,12 @@ export type BielCatalogApi = {
   getLanguages(): Promise<CatalogLanguage[]>;
   getLanguageCodesWithChapterAudio(): Promise<string[]>;
   getBooksForLanguage(languageCode: string): Promise<CatalogBook[]>;
-  getChapterNumbersForBook(languageCode: string, bookSlug: string): Promise<number[]>;
+  /** Chapters of the book in `resourceType`, or in any resource when it's null. */
+  getChapterNumbersForBook(
+    languageCode: string,
+    bookSlug: string,
+    resourceType: string | null,
+  ): Promise<number[]>;
   getChapterRenderings(
     languageCode: string,
     bookSlug: string,

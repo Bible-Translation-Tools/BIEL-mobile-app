@@ -28,7 +28,10 @@ export type BooksQueryResult = {
 };
 
 export type ChaptersQueryResult = {
-  scriptural_rendering_metadata: { chapter: number | null }[];
+  scriptural_rendering_metadata: {
+    chapter: number | null;
+    rendered_content: { content: { resource_type: string } };
+  }[];
 };
 
 export type ApiLanguage = {
