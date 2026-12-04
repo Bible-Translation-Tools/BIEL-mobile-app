@@ -35,7 +35,7 @@ import {
   parseWholeBookJson,
   withOfflineBookIdentity,
 } from '@/domain/whole-book-parser';
-import { getLanguageBookSlugs } from '@/features/catalog/books';
+import { getLanguageBookSlugs, getLanguageResourceType } from '@/features/catalog/books';
 import type { ScriptureRendering } from '@/types/catalog';
 import type { DownloadOutcome } from '@/types/download';
 import type { OfflineBook, ResolvedBookContent } from '@/types/offline';
@@ -57,9 +57,12 @@ async function fetchBookContent(
   languageCode: string,
   bookSlug: string,
 ): Promise<ResolvedBookContent> {
-  const renderings = await catalogApi.getBookRenderings(languageCode, bookSlug);
+  const [renderings, resourceType] = await Promise.all([
+    catalogApi.getBookRenderings(languageCode, bookSlug),
+    getLanguageResourceType(languageCode),
+  ]);
 
-  const rendering = pickRendering(renderings, { bookSlug });
+  const rendering = pickRendering(renderings, { bookSlug, resourceType });
   if (!rendering?.url) {
     throw new Error('Book content not found');
   }
@@ -200,11 +203,15 @@ export async function getChapterScriptureFileSizeBytes(
   const record = await getScriptureChapterRecord(languageCode, bookSlug, chapter);
   if (record) return record.byteSize;
 
-  const renderings = await catalogApi.getChapterRenderings(languageCode, bookSlug, chapter);
+  const [renderings, resourceType] = await Promise.all([
+    catalogApi.getChapterRenderings(languageCode, bookSlug, chapter),
+    getLanguageResourceType(languageCode),
+  ]);
 
   const rendering = pickRendering(renderings, {
     bookSlug,
     requireChapter: true,
+    resourceType,
   });
 
   return rendering?.fileSizeBytes ?? 0;
@@ -236,11 +243,15 @@ export async function downloadChapterScripture(
 ): Promise<DownloadOutcome> {
   await ensureOfflineRootExists();
 
-  const renderings = await catalogApi.getChapterRenderings(languageCode, bookSlug, chapter);
+  const [renderings, resourceType] = await Promise.all([
+    catalogApi.getChapterRenderings(languageCode, bookSlug, chapter),
+    getLanguageResourceType(languageCode),
+  ]);
 
   const rendering = pickRendering(renderings, {
     bookSlug,
     requireChapter: true,
+    resourceType,
   });
 
   if (!rendering?.chapter || !rendering.url) {
@@ -446,11 +457,13 @@ export async function loadLanguageDownloadedByteSize(languageCode: string): Prom
 }
 
 export async function getLanguageScriptureTotalBytes(languageCode: string): Promise<number> {
-  const [slugs, remoteBytesBySlug, downloadedRecords] = await Promise.all([
+  const [slugs, renderings, resourceType, downloadedRecords] = await Promise.all([
     getLanguageBookSlugs(languageCode),
-    fetchLanguageScriptureFiles(languageCode).then(bookByteSizesFromRenderings),
+    fetchLanguageScriptureFiles(languageCode),
+    getLanguageResourceType(languageCode),
     listDownloadedBooksForLanguage(languageCode),
   ]);
+  const remoteBytesBySlug = bookByteSizesFromRenderings(renderings, resourceType);
 
   const downloadedBytesBySlug = new Map(
     downloadedRecords.map((record) => [normalizeBookSlug(record.bookSlug), record.byteSize]),

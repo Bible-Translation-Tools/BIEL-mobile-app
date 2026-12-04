@@ -20,11 +20,19 @@ export type ScriptureRenderingsQueryResult = {
 };
 
 export type BooksQueryResult = {
-  scriptural_rendering_metadata: { book_name: string; book_slug: string }[];
+  scriptural_rendering_metadata: {
+    book_name: string;
+    book_slug: string;
+    rendered_content: { content: { resource_type: string } };
+  }[];
+  language: { wa_language_metadata: { is_gateway: boolean | null } | null }[];
 };
 
 export type ChaptersQueryResult = {
-  scriptural_rendering_metadata: { chapter: number | null }[];
+  scriptural_rendering_metadata: {
+    chapter: number | null;
+    rendered_content: { content: { resource_type: string } };
+  }[];
 };
 
 export type ApiLanguage = {

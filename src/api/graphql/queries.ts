@@ -1,3 +1,6 @@
+/** Leaves out translation notes and questions, which are study helps, not Bible text. */
+const RESOURCE_TYPE_FILTER = 'resource_type: { _nin: ["tn", "tq", "obs"] }';
+
 export const BOOK_CONTENT_QUERY = `
   query BookContent($languageCode: String!, $bookSlug: String!) {
     scriptural_rendering_metadata(
@@ -6,6 +9,7 @@ export const BOOK_CONTENT_QUERY = `
         is_whole_book: { _eq: true }
         rendered_content: {
           content: {
+            ${RESOURCE_TYPE_FILTER}
             language: { ietf_code: { _eq: $languageCode } }
             wa_content_metadata: {
               show_on_biel: { _eq: true }
@@ -39,6 +43,7 @@ export const LANGUAGE_SCRIPTURE_FILES_QUERY = `
         rendered_content: {
           file_type: { _eq: "json" }
           content: {
+            ${RESOURCE_TYPE_FILTER}
             language: { ietf_code: { _eq: $languageCode } }
             wa_content_metadata: {
               show_on_biel: { _eq: true }
@@ -157,6 +162,7 @@ export const CHAPTER_CONTENT_QUERY = `
         is_whole_book: { _eq: false }
         rendered_content: {
           content: {
+            ${RESOURCE_TYPE_FILTER}
             language: { ietf_code: { _eq: $languageCode } }
             wa_content_metadata: {
               show_on_biel: { _eq: true }
@@ -190,6 +196,7 @@ export const CHAPTERS_FOR_BOOK_QUERY = `
         chapter: { _is_null: false }
         rendered_content: {
           content: {
+            ${RESOURCE_TYPE_FILTER}
             language: { ietf_code: { _eq: $languageCode } }
             wa_content_metadata: {
               show_on_biel: { _eq: true }
@@ -201,6 +208,11 @@ export const CHAPTERS_FOR_BOOK_QUERY = `
       order_by: [{ chapter: asc }]
     ) {
       chapter
+      rendered_content {
+        content {
+          resource_type
+        }
+      }
     }
   }
 `;
@@ -211,7 +223,9 @@ export const BOOKS_FOR_LANGUAGE_QUERY = `
       where: {
         is_whole_book: { _eq: true }
         rendered_content: {
+          file_type: { _eq: "json" }
           content: {
+            ${RESOURCE_TYPE_FILTER}
             language: { ietf_code: { _eq: $languageCode } }
             wa_content_metadata: {
               show_on_biel: { _eq: true }
@@ -220,11 +234,20 @@ export const BOOKS_FOR_LANGUAGE_QUERY = `
           }
         }
       }
-      distinct_on: book_slug
       order_by: [{ book_slug: asc }]
     ) {
       book_name
       book_slug
+      rendered_content {
+        content {
+          resource_type
+        }
+      }
+    }
+    language(where: { ietf_code: { _eq: $languageCode } }) {
+      wa_language_metadata {
+        is_gateway
+      }
     }
   }
 `;
