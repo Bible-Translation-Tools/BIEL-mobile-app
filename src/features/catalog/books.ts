@@ -39,20 +39,24 @@ export function getLanguageResourceType(languageCode: string): Promise<string | 
   const cached = resourceTypeByLanguage.get(languageCode);
   if (cached) return cached;
 
-  const request = catalogApi.getBooksForLanguage(languageCode).then(languageResourceType, () => {
-    resourceTypeByLanguage.delete(languageCode);
-    return null;
-  });
+  const request = catalogApi.getBooksForLanguage(languageCode).then(
+    ({ isGateway, books }) => languageResourceType(books, isGateway),
+    () => {
+      resourceTypeByLanguage.delete(languageCode);
+      return null;
+    },
+  );
   resourceTypeByLanguage.set(languageCode, request);
   return request;
 }
 
 export async function fetchBooksForLanguage(languageCode: string): Promise<BookItem[]> {
-  const catalogBooks = await catalogApi.getBooksForLanguage(languageCode);
-  resourceTypeByLanguage.set(languageCode, Promise.resolve(languageResourceType(catalogBooks)));
+  const { isGateway, books: catalogBooks } = await catalogApi.getBooksForLanguage(languageCode);
+  const resourceType = languageResourceType(catalogBooks, isGateway);
+  resourceTypeByLanguage.set(languageCode, Promise.resolve(resourceType));
 
   // Only the books of the language's resource, named from the copy the reader opens.
-  const books = [...pickRenderingPerBook(catalogBooks).values()]
+  const books = [...pickRenderingPerBook(catalogBooks, resourceType).values()]
     .map(mapCatalogBookToItem)
     .filter((book): book is BookItem => book !== null);
 

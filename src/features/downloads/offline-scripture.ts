@@ -457,11 +457,13 @@ export async function loadLanguageDownloadedByteSize(languageCode: string): Prom
 }
 
 export async function getLanguageScriptureTotalBytes(languageCode: string): Promise<number> {
-  const [slugs, remoteBytesBySlug, downloadedRecords] = await Promise.all([
+  const [slugs, renderings, resourceType, downloadedRecords] = await Promise.all([
     getLanguageBookSlugs(languageCode),
-    fetchLanguageScriptureFiles(languageCode).then(bookByteSizesFromRenderings),
+    fetchLanguageScriptureFiles(languageCode),
+    getLanguageResourceType(languageCode),
     listDownloadedBooksForLanguage(languageCode),
   ]);
+  const remoteBytesBySlug = bookByteSizesFromRenderings(renderings, resourceType);
 
   const downloadedBytesBySlug = new Map(
     downloadedRecords.map((record) => [normalizeBookSlug(record.bookSlug), record.byteSize]),

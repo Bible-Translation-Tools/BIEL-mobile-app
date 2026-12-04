@@ -4,7 +4,7 @@ import { normalizeBookSlug } from './book-slug';
 
 /**
  * The resource types that are Bible text, in the order a language picks the one it reads from.
- * A language has text if it has any of them.
+ * A language has text if it has any of them. Gateway languages use {@link GATEWAY_RESOURCE_ORDER}.
  */
 export const TEXT_RESOURCE_TYPES: readonly string[] = [
   'reg',
@@ -18,19 +18,27 @@ export const TEXT_RESOURCE_TYPES: readonly string[] = [
   'udb',
 ];
 
+/** The same order with `reg` moved to just after `ulb`: gateway languages read ulb before reg. */
+const GATEWAY_RESOURCE_ORDER: readonly string[] = TEXT_RESOURCE_TYPES.flatMap((type) =>
+  type === 'reg' ? [] : type === 'ulb' ? ['ulb', 'reg'] : [type],
+);
+
 type SelectableRendering = Pick<ScriptureRendering, 'resourceType' | 'bookSlug'> &
   Partial<Pick<ScriptureRendering, 'chapter'>>;
 
 /**
- * The one resource a language reads from: the first of {@link TEXT_RESOURCE_TYPES} that it has.
- * Books and chapters come only from this resource, never from a lower one, so a language never
- * mixes translations. Takes the language's whole-book renderings.
+ * The one resource a language reads from: the first type in its order that it has
+ * ({@link TEXT_RESOURCE_TYPES}, or {@link GATEWAY_RESOURCE_ORDER} for a gateway language). Books
+ * and chapters come only from this resource, never from a lower one, so a language never mixes
+ * translations. Takes the language's whole-book renderings.
  */
 export function languageResourceType(
   renderings: readonly Pick<ScriptureRendering, 'resourceType'>[],
+  isGateway = false,
 ): string | null {
   const types = new Set(renderings.map((item) => item.resourceType));
-  return TEXT_RESOURCE_TYPES.find((type) => types.has(type)) ?? null;
+  const order = isGateway ? GATEWAY_RESOURCE_ORDER : TEXT_RESOURCE_TYPES;
+  return order.find((type) => types.has(type)) ?? null;
 }
 
 /**
@@ -79,13 +87,13 @@ export function groupRenderingsByBookSlug<T extends Pick<ScriptureRendering, 'bo
 }
 
 /**
- * Each book's rendering, the one the reader opens, keyed by normalized slug. Takes all of a
- * language's whole-book renderings and leaves out books its resource doesn't have.
+ * Each book's rendering of the language's `resourceType`, the one the reader opens, keyed by
+ * normalized slug. Books the resource doesn't have are left out.
  */
 export function pickRenderingPerBook<T extends SelectableRendering>(
   renderings: readonly T[],
+  resourceType: string | null,
 ): Map<string, T> {
-  const resourceType = languageResourceType(renderings);
   const picked = new Map<string, T>();
 
   for (const [bookSlug, bookRenderings] of groupRenderingsByBookSlug(renderings)) {
@@ -96,13 +104,14 @@ export function pickRenderingPerBook<T extends SelectableRendering>(
   return picked;
 }
 
-/** Download size of each book's preferred rendering, keyed by normalized slug. */
+/** Download size of each book's rendering of `resourceType`, keyed by normalized slug. */
 export function bookByteSizesFromRenderings(
   renderings: readonly ScriptureRendering[],
+  resourceType: string | null,
 ): Map<string, number> {
   const bytesBySlug = new Map<string, number>();
 
-  for (const [bookSlug, rendering] of pickRenderingPerBook(renderings)) {
+  for (const [bookSlug, rendering] of pickRenderingPerBook(renderings, resourceType)) {
     if (rendering.fileSizeBytes != null) {
       bytesBySlug.set(bookSlug, rendering.fileSizeBytes);
     }

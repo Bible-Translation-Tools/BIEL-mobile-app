@@ -90,11 +90,14 @@ export function createGraphqlCatalogApi(): BielCatalogApi {
       const data = await graphqlRequest<BooksQueryResult>(BOOKS_FOR_LANGUAGE_QUERY, {
         languageCode,
       });
-      return data.scriptural_rendering_metadata.map((book) => ({
-        bookSlug: book.book_slug,
-        bookName: book.book_name,
-        resourceType: book.rendered_content.content.resource_type,
-      }));
+      return {
+        isGateway: data.language[0]?.wa_language_metadata?.is_gateway === true,
+        books: data.scriptural_rendering_metadata.map((book) => ({
+          bookSlug: book.book_slug,
+          bookName: book.book_name,
+          resourceType: book.rendered_content.content.resource_type,
+        })),
+      };
     },
 
     async getChapterNumbersForBook(

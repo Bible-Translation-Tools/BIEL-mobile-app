@@ -25,6 +25,7 @@ export type BooksQueryResult = {
     book_slug: string;
     rendered_content: { content: { resource_type: string } };
   }[];
+  language: { wa_language_metadata: { is_gateway: boolean | null } | null }[];
 };
 
 export type ChaptersQueryResult = {

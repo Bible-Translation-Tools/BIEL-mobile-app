@@ -1,4 +1,9 @@
-import type { AudioFile, CatalogBook, CatalogLanguage, ScriptureRendering } from '@/types/catalog';
+import type {
+  AudioFile,
+  CatalogLanguage,
+  LanguageBooks,
+  ScriptureRendering,
+} from '@/types/catalog';
 
 export type ChapterAudioFileType = 'mp3' | 'cue';
 
@@ -9,7 +14,7 @@ export type ChapterAudioFileType = 'mp3' | 'cue';
 export type BielCatalogApi = {
   getLanguages(): Promise<CatalogLanguage[]>;
   getLanguageCodesWithChapterAudio(): Promise<string[]>;
-  getBooksForLanguage(languageCode: string): Promise<CatalogBook[]>;
+  getBooksForLanguage(languageCode: string): Promise<LanguageBooks>;
   /** Chapters of the book in `resourceType`, or in any resource when it's null. */
   getChapterNumbersForBook(
     languageCode: string,

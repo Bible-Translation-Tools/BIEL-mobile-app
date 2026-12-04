@@ -244,6 +244,11 @@ export const BOOKS_FOR_LANGUAGE_QUERY = `
         }
       }
     }
+    language(where: { ietf_code: { _eq: $languageCode } }) {
+      wa_language_metadata {
+        is_gateway
+      }
+    }
   }
 `;
 

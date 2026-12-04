@@ -42,17 +42,20 @@ describe('groupRenderingsByBookSlug', () => {
 
 describe('bookByteSizesFromRenderings', () => {
   it('uses the size of the language resource and skips books it lacks', () => {
-    const sizes = bookByteSizesFromRenderings([
-      rendering({ bookSlug: 'gen', resourceType: LOWER, fileSizeBytes: 200 }),
-      rendering({ bookSlug: 'gen', resourceType: HIGHER, fileSizeBytes: 100 }),
-      rendering({ bookSlug: 'exo', resourceType: LOWER, fileSizeBytes: 300 }),
-    ]);
+    const sizes = bookByteSizesFromRenderings(
+      [
+        rendering({ bookSlug: 'gen', resourceType: LOWER, fileSizeBytes: 200 }),
+        rendering({ bookSlug: 'gen', resourceType: HIGHER, fileSizeBytes: 100 }),
+        rendering({ bookSlug: 'exo', resourceType: LOWER, fileSizeBytes: 300 }),
+      ],
+      HIGHER,
+    );
 
     expect(sizes).toEqual(new Map([['GEN', 100]]));
   });
 
   it('omits books whose preferred rendering has no size', () => {
-    expect(bookByteSizesFromRenderings([rendering({ fileSizeBytes: null })]).size).toBe(0);
+    expect(bookByteSizesFromRenderings([rendering({ fileSizeBytes: null })], 'ulb').size).toBe(0);
   });
 });
 
@@ -73,27 +76,43 @@ describe('languageResourceType', () => {
     ).toBe('rsb');
     expect(languageResourceType([rendering({ resourceType: 'tw' })])).toBeNull();
   });
+
+  it('picks the same resource whatever order the catalog returns', () => {
+    const higher = rendering({ resourceType: HIGHER });
+    const lower = rendering({ resourceType: LOWER });
+
+    expect(languageResourceType([higher, lower])).toBe(HIGHER);
+    expect(languageResourceType([lower, higher])).toBe(HIGHER);
+  });
+
+  it('reads reg before ulb, except in a gateway language', () => {
+    const both = [rendering({ resourceType: 'ulb' }), rendering({ resourceType: 'reg' })];
+
+    expect(languageResourceType(both)).toBe('reg');
+    expect(languageResourceType(both, true)).toBe('ulb');
+  });
+
+  it('keeps every other type in place for a gateway language', () => {
+    const fr = [rendering({ resourceType: 'ulb' }), rendering({ resourceType: 'f10' })];
+
+    expect(languageResourceType(fr, true)).toBe('f10');
+  });
 });
 
 describe('pickRenderingPerBook', () => {
   it('keeps only the books of the language resource', () => {
-    const picked = pickRenderingPerBook([
-      rendering({ bookSlug: 'gen', resourceType: LOWER, bookName: 'Genesis (lower)' }),
-      rendering({ bookSlug: 'mat', resourceType: LOWER, bookName: 'Matthew (lower)' }),
-      rendering({ bookSlug: 'mat', resourceType: HIGHER, bookName: 'Matthew (higher)' }),
-    ]);
+    const picked = pickRenderingPerBook(
+      [
+        rendering({ bookSlug: 'gen', resourceType: LOWER, bookName: 'Genesis (lower)' }),
+        rendering({ bookSlug: 'mat', resourceType: LOWER, bookName: 'Matthew (lower)' }),
+        rendering({ bookSlug: 'mat', resourceType: HIGHER, bookName: 'Matthew (higher)' }),
+      ],
+      HIGHER,
+    );
 
     expect([...picked].map(([slug, item]) => [slug, item.bookName])).toEqual([
       ['MAT', 'Matthew (higher)'],
     ]);
-  });
-
-  it('picks the same resource whatever order the catalog returns', () => {
-    const higher = rendering({ bookSlug: 'gen', resourceType: HIGHER });
-    const lower = rendering({ bookSlug: 'gen', resourceType: LOWER });
-
-    expect(pickRenderingPerBook([higher, lower]).get('GEN')).toBe(higher);
-    expect(pickRenderingPerBook([lower, higher]).get('GEN')).toBe(higher);
   });
 });
 

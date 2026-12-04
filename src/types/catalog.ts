@@ -19,6 +19,12 @@ export type CatalogLanguage = {
   resourceTypes: string[];
 };
 
+/** A language's books, and whether it is a gateway language, which changes its resource order. */
+export type LanguageBooks = {
+  isGateway: boolean;
+  books: CatalogBook[];
+};
+
 /** One resource's copy of a book; a book has one per resource that carries it. */
 export type CatalogBook = {
   bookSlug: string;
