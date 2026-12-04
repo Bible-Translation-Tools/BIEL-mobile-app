@@ -1,5 +1,5 @@
 /** Leaves out translation notes and questions, which are study helps, not Bible text. */
-const NOT_STUDY_NOTES = 'resource_type: { _nin: ["tn", "tq"] }';
+const RESOURCE_TYPE_FILTER = 'resource_type: { _nin: ["tn", "tq"] }';
 
 export const BOOK_CONTENT_QUERY = `
   query BookContent($languageCode: String!, $bookSlug: String!) {
@@ -9,7 +9,7 @@ export const BOOK_CONTENT_QUERY = `
         is_whole_book: { _eq: true }
         rendered_content: {
           content: {
-            ${NOT_STUDY_NOTES}
+            ${RESOURCE_TYPE_FILTER}
             language: { ietf_code: { _eq: $languageCode } }
             wa_content_metadata: {
               show_on_biel: { _eq: true }
@@ -43,7 +43,7 @@ export const LANGUAGE_SCRIPTURE_FILES_QUERY = `
         rendered_content: {
           file_type: { _eq: "json" }
           content: {
-            ${NOT_STUDY_NOTES}
+            ${RESOURCE_TYPE_FILTER}
             language: { ietf_code: { _eq: $languageCode } }
             wa_content_metadata: {
               show_on_biel: { _eq: true }
@@ -162,7 +162,7 @@ export const CHAPTER_CONTENT_QUERY = `
         is_whole_book: { _eq: false }
         rendered_content: {
           content: {
-            ${NOT_STUDY_NOTES}
+            ${RESOURCE_TYPE_FILTER}
             language: { ietf_code: { _eq: $languageCode } }
             wa_content_metadata: {
               show_on_biel: { _eq: true }
@@ -196,7 +196,7 @@ export const CHAPTERS_FOR_BOOK_QUERY = `
         chapter: { _is_null: false }
         rendered_content: {
           content: {
-            ${NOT_STUDY_NOTES}
+            ${RESOURCE_TYPE_FILTER}
             language: { ietf_code: { _eq: $languageCode } }
             wa_content_metadata: {
               show_on_biel: { _eq: true }
@@ -220,7 +220,7 @@ export const BOOKS_FOR_LANGUAGE_QUERY = `
         rendered_content: {
           file_type: { _eq: "json" }
           content: {
-            ${NOT_STUDY_NOTES}
+            ${RESOURCE_TYPE_FILTER}
             language: { ietf_code: { _eq: $languageCode } }
             wa_content_metadata: {
               show_on_biel: { _eq: true }
