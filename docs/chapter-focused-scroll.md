@@ -42,7 +42,7 @@ Each chapter has a range of scroll offsets it can rest in:
 
 ```
 top    = span.top - peekAbove                                   (-Infinity for the first chapter)
-bottom = max(top, span.top + span.height + peekBelow - viewport) (+Infinity for the last chapter)
+bottom = max(top, span.top + span.height - viewport × (1 - peekBelowFraction)) (+Infinity for the last chapter)
 ```
 
 `viewport` is the list height less the open audio panel. A chapter shorter than the viewport rests only at its top.
@@ -82,8 +82,8 @@ The fling stop is predicted with Android `OverScroller` spline physics, and with
 | Value | Setting | Why |
 |-------|---------|-----|
 | `peekAbove` | 72dp | One or two faded lines of the previous chapter above the heading, as in YouVersion |
-| `peekBelow` | 128dp | About 360px of the next chapter on the test phone, inside YouVersion's 300–400px |
-| Flip point | Midpoint + 24dp | On a phone this is ~300dp past the end: a 300px pull springs back and a 1200px drag flips |
+| `peekBelowFraction` | 0.5 of the visible list | The chapter's last verse rests mid-screen, readable without scrolling into the next chapter |
+| Flip point | Midpoint + 24dp | About 160dp past the rest edge on the Pixel 3a (635dp visible list): a 300px pull springs back and a 600px drag flips |
 | `commitVelocity` | 0.5 dp/ms | A short flick from rest moves on; a slow pull does not |
 | `velocityWindow` | 64ms | About four frames at 60Hz: enough samples to smooth a fling, short enough to follow the finger |
 | `restSlop` | 12dp | Treats a drag that starts on the edge as starting from rest, despite rounding |

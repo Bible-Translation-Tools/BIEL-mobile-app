@@ -29,7 +29,8 @@ export type ReleasePlan =
 
 export const ChapterFocus = {
   peekAbove: 72,
-  peekBelow: 128,
+  /** Share of the visible list the next chapter peeks into, so a chapter's last verse rests mid-screen. */
+  peekBelowFraction: 0.5,
   /** How close to a rest edge a drag must start to count as starting from rest. */
   restSlop: 12,
   /** dp/ms. A release faster than this from a rest edge moves to the next chapter. */
@@ -44,7 +45,7 @@ function restBand(span: ChapterSpan, viewportHeight: number, hasPrev: boolean, h
   'worklet';
   const top = hasPrev ? span.top - ChapterFocus.peekAbove : -Infinity;
   const bottom = hasNext
-    ? Math.max(top, span.top + span.height + ChapterFocus.peekBelow - viewportHeight)
+    ? Math.max(top, span.top + span.height - viewportHeight * (1 - ChapterFocus.peekBelowFraction))
     : Infinity;
   return { top, bottom };
 }
