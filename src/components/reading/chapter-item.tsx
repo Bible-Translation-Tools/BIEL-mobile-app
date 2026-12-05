@@ -11,9 +11,15 @@ import {
 import Animated from 'react-native-reanimated';
 
 import { ReadingLayout, Typography } from '@/constants/theme';
+import { splitVerseBlocks } from '@/domain/verse-blocks';
 import { useTheme } from '@/hooks/use-theme';
 import { useReadingTextStyles } from '@/stores/reading-text-settings-store';
-import type { ChapterContent, ScriptureInlinePart, ScriptureLine } from '@/types/reading';
+import type {
+  ChapterContent,
+  ScriptureInlinePart,
+  ScriptureLine,
+  ScriptureVerse,
+} from '@/types/reading';
 
 type ChapterItemProps = {
   bookName: string;
@@ -22,9 +28,9 @@ type ChapterItemProps = {
   /** The chapter being read; its neighbors fade back. */
   isActive?: boolean;
   highlightedVerse?: number | null;
-  onLayout?: (event: LayoutChangeEvent) => void;
+  onLayout?: (chapterNumber: number, event: LayoutChangeEvent) => void;
   onVerseLayout?: (chapterNumber: number, verseToY: Map<number, number>) => void;
-  onVersePress?: (verse: number) => void;
+  onVersePress?: (chapterNumber: number, verse: number) => void;
 };
 
 const SUPERSCRIPT_DIGITS: Record<string, string> = {
@@ -63,23 +69,52 @@ const VERSE_NUMBER_MARKER = '⁠';
 const NEIGHBOR_OPACITY = 0.35;
 const FADE_TRANSITION = { transitionProperty: 'opacity', transitionDuration: 180 } as const;
 
+/** Fading a chapter in or out re-renders only this wrapper, not its verses. */
 export const ChapterItem = memo(function ChapterItem({
-  bookName,
-  chapter,
   isFirst = false,
   isActive = true,
-  highlightedVerse = null,
   onLayout,
+  bookName,
+  chapter,
+  highlightedVerse,
   onVerseLayout,
   onVersePress,
 }: ChapterItemProps) {
+  return (
+    <Animated.View
+      onLayout={onLayout && ((event) => onLayout(chapter.chapter, event))}
+      style={[
+        styles.chapterBlock,
+        !isFirst && styles.chapterBlockSpaced,
+        { opacity: isActive ? 1 : NEIGHBOR_OPACITY, ...FADE_TRANSITION },
+      ]}>
+      <ChapterBody
+        bookName={bookName}
+        chapter={chapter}
+        highlightedVerse={highlightedVerse}
+        onVerseLayout={onVerseLayout}
+        onVersePress={onVersePress}
+      />
+    </Animated.View>
+  );
+});
+
+type ChapterBodyProps = Omit<ChapterItemProps, 'isFirst' | 'isActive' | 'onLayout'>;
+
+function ChapterBody({
+  bookName,
+  chapter,
+  highlightedVerse = null,
+  onVerseLayout,
+  onVersePress,
+}: ChapterBodyProps) {
   const theme = useTheme();
   const { fontSize, lineHeight, verseNumberFontSize, footnoteMarkerFontSize } =
     useReadingTextStyles();
   const [activeFootnoteId, setActiveFootnoteId] = useState<string | null>(null);
 
   const paragraphStyle = useMemo(
-    () => [styles.paragraph, { fontSize, lineHeight }],
+    () => [styles.paragraphText, { fontSize, lineHeight }],
     [fontSize, lineHeight],
   );
   const verseNumberStyle = useMemo(
@@ -106,52 +141,54 @@ export const ChapterItem = memo(function ChapterItem({
   const sectionsContainerYRef = useRef(0);
   const sectionYsRef = useRef<Map<number, number>>(new Map());
   const paragraphYsRef = useRef<Map<string, number>>(new Map());
-  // Per-paragraph map from verse number to its y offset within the paragraph
+  const blockYsRef = useRef<Map<string, number>>(new Map());
+  // Per-block map from verse number to its y offset within the text block
   // (i.e. the y of the line where the verse starts). Populated by onTextLayout.
   const verseLineYsRef = useRef<Map<string, Map<number, number>>>(new Map());
-  const onVerseLayoutRef = useRef(onVerseLayout);
-  onVerseLayoutRef.current = onVerseLayout;
 
   useEffect(() => {
     verseLineYsRef.current.clear();
   }, [fontSize, lineHeight]);
 
+  const paragraphBlocks = chapter.sections.map((section) =>
+    section.paragraphs.map((paragraph) => splitVerseBlocks(paragraph.verses)),
+  );
+
   const reportVerseLayouts = () => {
-    const report = onVerseLayoutRef.current;
-    if (!report) return;
+    if (!onVerseLayout) return;
     const verseToY = new Map<number, number>();
-    chapter.sections.forEach((section, sectionIndex) => {
+    paragraphBlocks.forEach((paragraphs, sectionIndex) => {
       const sectionY = sectionYsRef.current.get(sectionIndex) ?? 0;
-      section.paragraphs.forEach((paragraph, paragraphIndex) => {
-        const key = `${sectionIndex}-${paragraphIndex}`;
-        const paragraphY = paragraphYsRef.current.get(key) ?? 0;
+      paragraphs.forEach((blocks, paragraphIndex) => {
+        const paragraphKey = `${sectionIndex}-${paragraphIndex}`;
+        const paragraphY = paragraphYsRef.current.get(paragraphKey) ?? 0;
         const paragraphTop = sectionsContainerYRef.current + sectionY + paragraphY;
-        const verseLineYs = verseLineYsRef.current.get(key);
-        paragraph.verses.forEach((verse) => {
-          const lineY = verseLineYs?.get(verse.number) ?? 0;
-          verseToY.set(verse.number, paragraphTop + lineY);
+        blocks.forEach((verses, blockIndex) => {
+          const blockKey = `${paragraphKey}-${blockIndex}`;
+          const blockTop = paragraphTop + (blockYsRef.current.get(blockKey) ?? 0);
+          const verseLineYs = verseLineYsRef.current.get(blockKey);
+          verses.forEach((verse) => {
+            verseToY.set(verse.number, blockTop + (verseLineYs?.get(verse.number) ?? 0));
+          });
         });
       });
     });
-    report(chapter.chapter, verseToY);
+    onVerseLayout(chapter.chapter, verseToY);
   };
 
-  const handleParagraphTextLayout = (
-    sectionIndex: number,
-    paragraphIndex: number,
+  const handleBlockTextLayout = (
+    blockKey: string,
+    verses: ScriptureVerse[],
     event: TextLayoutEvent,
   ) => {
     const lines = event.nativeEvent.lines;
     if (!lines || lines.length === 0) return;
 
-    const paragraph = chapter.sections[sectionIndex]?.paragraphs[paragraphIndex];
-    if (!paragraph) return;
-
     const verseToLineY = new Map<number, number>();
     let searchLineIdx = 0;
     let searchCharIdx = 0;
 
-    for (const verse of paragraph.verses) {
+    for (const verse of verses) {
       const superscript = toSuperscript(verse.number);
       const needle = `${VERSE_NUMBER_MARKER}${superscript}`;
       let foundLineIdx = -1;
@@ -200,7 +237,7 @@ export const ChapterItem = memo(function ChapterItem({
       searchCharIdx = foundCharIdx + needle.length;
     }
 
-    verseLineYsRef.current.set(`${sectionIndex}-${paragraphIndex}`, verseToLineY);
+    verseLineYsRef.current.set(blockKey, verseToLineY);
     reportVerseLayouts();
   };
 
@@ -216,6 +253,11 @@ export const ChapterItem = memo(function ChapterItem({
 
   const handleParagraphLayout = (key: string, event: LayoutChangeEvent) => {
     paragraphYsRef.current.set(key, event.nativeEvent.layout.y);
+    reportVerseLayouts();
+  };
+
+  const handleBlockLayout = (key: string, event: LayoutChangeEvent) => {
+    blockYsRef.current.set(key, event.nativeEvent.layout.y);
     reportVerseLayouts();
   };
 
@@ -246,13 +288,7 @@ export const ChapterItem = memo(function ChapterItem({
   );
 
   return (
-    <Animated.View
-      onLayout={onLayout}
-      style={[
-        styles.chapterBlock,
-        !isFirst && styles.chapterBlockSpaced,
-        { opacity: isActive ? 1 : NEIGHBOR_OPACITY, ...FADE_TRANSITION },
-      ]}>
+    <>
       <Text style={[styles.chapterTitle, { color: theme.text }]}>
         {bookName} {chapter.chapter}
       </Text>
@@ -267,41 +303,57 @@ export const ChapterItem = memo(function ChapterItem({
               <Text style={[styles.sectionHeading, { color: theme.text }]}>{section.heading}</Text>
             ) : null}
 
-            {section.paragraphs.map((paragraph, paragraphIndex) => (
-              <Text
-                key={`paragraph-${chapter.chapter}-${sectionIndex}-${paragraphIndex}`}
-                style={[paragraphStyle, { color: theme.text }]}
-                onLayout={(event) =>
-                  handleParagraphLayout(`${sectionIndex}-${paragraphIndex}`, event)
-                }
-                onTextLayout={(event) =>
-                  handleParagraphTextLayout(sectionIndex, paragraphIndex, event)
-                }>
-                {paragraph.verses.map((verse, verseIndex) => (
-                  <Text
-                    key={`verse-${chapter.chapter}-${sectionIndex}-${paragraphIndex}-${verseIndex}-${verse.number}`}
-                    style={verse.number === highlightedVerse ? styles.highlightedVerse : undefined}>
-                    {verseIndex > 0 ? (verse.startsOnNewLine ? '\n' : ' ') : ''}
-                    <Text style={verseNumberStyle}>
-                      {VERSE_NUMBER_MARKER}
-                      {toSuperscript(verse.number)}
-                    </Text>
-                    {verse.startsOnNewLine ? '' : ' '}
-                    <Text
-                      onPress={onVersePress ? () => onVersePress(verse.number) : undefined}
-                      suppressHighlighting={onVersePress == null}>
-                      {verse.lines.map((line, lineIndex) =>
-                        renderVerseLine(
-                          line,
-                          `verse-${chapter.chapter}-${sectionIndex}-${paragraphIndex}-${verseIndex}-${verse.number}`,
-                          lineIndex,
-                        ),
-                      )}
-                    </Text>
-                  </Text>
-                ))}
-              </Text>
-            ))}
+            {paragraphBlocks[sectionIndex].map((blocks, paragraphIndex) => {
+              const paragraphKey = `${sectionIndex}-${paragraphIndex}`;
+              return (
+                <View
+                  key={`paragraph-${chapter.chapter}-${paragraphKey}`}
+                  style={styles.paragraph}
+                  onLayout={(event) => handleParagraphLayout(paragraphKey, event)}>
+                  {blocks.map((verses, blockIndex) => {
+                    const blockKey = `${paragraphKey}-${blockIndex}`;
+                    return (
+                      <Text
+                        key={blockKey}
+                        style={[paragraphStyle, { color: theme.text }]}
+                        onLayout={(event) => handleBlockLayout(blockKey, event)}
+                        onTextLayout={(event) => handleBlockTextLayout(blockKey, verses, event)}>
+                        {verses.map((verse, verseIndex) => {
+                          const verseKey = `verse-${chapter.chapter}-${blockKey}-${verseIndex}-${verse.number}`;
+                          return (
+                            <Text
+                              key={verseKey}
+                              style={
+                                verse.number === highlightedVerse
+                                  ? styles.highlightedVerse
+                                  : undefined
+                              }>
+                              {verseIndex > 0 ? (verse.startsOnNewLine ? '\n' : ' ') : ''}
+                              <Text style={verseNumberStyle}>
+                                {VERSE_NUMBER_MARKER}
+                                {toSuperscript(verse.number)}
+                              </Text>
+                              {verse.startsOnNewLine ? '' : ' '}
+                              <Text
+                                onPress={
+                                  onVersePress
+                                    ? () => onVersePress(chapter.chapter, verse.number)
+                                    : undefined
+                                }
+                                suppressHighlighting={onVersePress == null}>
+                                {verse.lines.map((line, lineIndex) =>
+                                  renderVerseLine(line, verseKey, lineIndex),
+                                )}
+                              </Text>
+                            </Text>
+                          );
+                        })}
+                      </Text>
+                    );
+                  })}
+                </View>
+              );
+            })}
           </View>
         ))}
       </View>
@@ -322,9 +374,9 @@ export const ChapterItem = memo(function ChapterItem({
           </Pressable>
         </Pressable>
       </Modal>
-    </Animated.View>
+    </>
   );
-});
+}
 
 const styles = StyleSheet.create({
   chapterBlock: {
@@ -352,9 +404,12 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   paragraph: {
-    ...Typography.bodyMd,
     width: '100%',
     marginBottom: 16,
+  },
+  paragraphText: {
+    ...Typography.bodyMd,
+    width: '100%',
   },
   verseNumber: {
     ...Typography.verseNumber,
