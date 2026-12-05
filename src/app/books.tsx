@@ -36,7 +36,7 @@ export default function BookSelectionScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [listKey, setListKey] = useState(0);
-  const { books, license, loading, error, refetch, refreshDownloadStatus } = useBooks(ietfCode);
+  const { books, licenses, loading, error, refetch, refreshDownloadStatus } = useBooks(ietfCode);
 
   useFocusEffect(
     useCallback(() => {
@@ -104,7 +104,9 @@ export default function BookSelectionScreen() {
               onChapterPress={handleChapterPress}
               onDownloadStatusChange={refreshDownloadStatus}
               expandAllGroups={searchQuery.trim().length > 0}
-              ListFooterComponent={license ? <BooksLicenseFooter license={license} /> : undefined}
+              ListFooterComponent={
+                licenses.length > 0 ? <BooksLicenseFooter licenses={licenses} /> : undefined
+              }
             />
           </>
         ) : (

@@ -37,7 +37,7 @@
     "noBooksFound": "Keine Bücher gefunden",
     "languageNotFound": "Sprache nicht gefunden",
     "failedToLoadBooks": "Bücher konnten nicht geladen werden",
-    "license": "Lizenz: {{license}}",
+    "license": "Lizenz: <licenses/>",
     "accessibility": {
       "expand": "{{name}} erweitern",
       "collapse": "{{name}} einklappen",

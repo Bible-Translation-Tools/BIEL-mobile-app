@@ -37,7 +37,7 @@
     "noBooksFound": "Tidak ada kitab ditemukan",
     "languageNotFound": "Bahasa tidak ditemukan",
     "failedToLoadBooks": "Gagal memuat kitab",
-    "license": "Lisensi: {{license}}",
+    "license": "Lisensi: <licenses/>",
     "accessibility": {
       "expand": "Perluas {{name}}",
       "collapse": "Ciutkan {{name}}",
