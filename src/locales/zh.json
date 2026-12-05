@@ -37,6 +37,7 @@
     "noBooksFound": "未找到书卷",
     "languageNotFound": "未找到语言",
     "failedToLoadBooks": "无法加载书卷",
+    "license": "许可：{{license}}",
     "accessibility": {
       "expand": "展开 {{name}}",
       "collapse": "收起 {{name}}",

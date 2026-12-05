@@ -37,6 +37,7 @@
     "noBooksFound": "Aucun livre trouvé",
     "languageNotFound": "Langue introuvable",
     "failedToLoadBooks": "Impossible de charger les livres",
+    "license": "Licence : {{license}}",
     "accessibility": {
       "expand": "Développer {{name}}",
       "collapse": "Réduire {{name}}",
