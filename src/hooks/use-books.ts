@@ -2,7 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { bookLicenseLabel } from '@/domain/book-license';
+import { bookLicenses } from '@/domain/book-license';
 import { fetchBooksForLanguage, loadBooksForLanguage } from '@/features/catalog';
 import { fetchLanguageAudioBooks } from '@/features/downloads';
 import { loadDownloadedBookSlugsByKind } from '@/features/library';
@@ -170,7 +170,7 @@ export function useBooks(languageCode: string | undefined) {
 
   return {
     books,
-    license: bookLicenseLabel(books),
+    licenses: bookLicenses(books),
     loading,
     error,
     refetch,

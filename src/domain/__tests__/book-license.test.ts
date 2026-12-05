@@ -1,37 +1,47 @@
 import { describe, expect, it } from 'vitest';
 
-import { bookLicenseLabel } from '@/domain/book-license';
+import { bookLicenses, licenseUrl } from '@/domain/book-license';
 
-describe('bookLicenseLabel', () => {
-  it('shows the one license of the books', () => {
-    expect(bookLicenseLabel([{ license: 'CC BY-SA 4.0' }])).toBe('CC BY-SA 4.0');
+describe('bookLicenses', () => {
+  it('lists the one license of the books', () => {
+    expect(bookLicenses([{ license: 'CC BY-SA 4.0' }])).toEqual(['CC BY-SA 4.0']);
   });
 
-  it('shows a license once when many books share it', () => {
+  it('lists a license once when many books share it', () => {
     expect(
-      bookLicenseLabel([
-        { license: 'CC BY-SA 4.0' },
-        { license: null },
-        { license: 'CC BY-SA 4.0' },
-      ]),
-    ).toBe('CC BY-SA 4.0');
+      bookLicenses([{ license: 'CC BY-SA 4.0' }, { license: null }, { license: 'CC BY-SA 4.0' }]),
+    ).toEqual(['CC BY-SA 4.0']);
   });
 
-  it('joins distinct licenses in the order the books list them', () => {
+  it('lists distinct licenses in the order the books list them', () => {
     expect(
-      bookLicenseLabel([
+      bookLicenses([
         { license: 'Public Domain' },
         { license: 'CC BY-SA 4.0' },
         { license: 'Public Domain' },
       ]),
-    ).toBe('Public Domain, CC BY-SA 4.0');
+    ).toEqual(['Public Domain', 'CC BY-SA 4.0']);
   });
 
-  it('is null when no book has a license', () => {
-    expect(bookLicenseLabel([{ license: null }, { license: null }])).toBeNull();
+  it('is empty when no book has a license', () => {
+    expect(bookLicenses([{ license: null }, { license: null }])).toEqual([]);
   });
 
-  it('is null with no books', () => {
-    expect(bookLicenseLabel([])).toBeNull();
+  it('is empty with no books', () => {
+    expect(bookLicenses([])).toEqual([]);
+  });
+});
+
+describe('licenseUrl', () => {
+  it('links CC BY-SA 4.0 to its deed', () => {
+    expect(licenseUrl('CC BY-SA 4.0')).toBe('https://creativecommons.org/licenses/by-sa/4.0/');
+  });
+
+  it('is null for a license it does not know', () => {
+    expect(licenseUrl('Public Domain')).toBeNull();
+  });
+
+  it('is null for a name inherited from Object.prototype', () => {
+    expect(licenseUrl('toString')).toBeNull();
   });
 });
