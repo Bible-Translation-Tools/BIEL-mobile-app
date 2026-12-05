@@ -241,6 +241,7 @@ export const BOOKS_FOR_LANGUAGE_QUERY = `
       rendered_content {
         content {
           resource_type
+          license
         }
       }
     }

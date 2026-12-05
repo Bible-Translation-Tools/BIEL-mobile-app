@@ -16,6 +16,7 @@ function book(overrides: Partial<BookItem>): BookItem {
     downloadStatus: 'pending',
     audioDownloadStatus: 'pending',
     hasAudio: false,
+    license: null,
     ...overrides,
   };
 }
