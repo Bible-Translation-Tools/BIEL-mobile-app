@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -7,6 +7,7 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  type HostInstance,
   type ListRenderItem,
   View,
 } from 'react-native';
@@ -107,6 +108,39 @@ export function BookList({
   );
 
   const expandedBook = books.find((book) => book.id === expandedBookId);
+  const expandedTestament = expandedBook?.testament;
+
+  const listRef = useRef<FlatList<BookListRow>>(null);
+  const scrollOffsetRef = useRef(0);
+  const expandedRowRef = useRef<HostInstance>(null);
+  const groupHeaderHeightsRef = useRef<Partial<Record<Testament, number>>>({});
+  /** Set when a tap opens a book, so the list brings that book into view once it lays out. */
+  const revealExpandedRef = useRef(false);
+
+  // Opening a book closes the one that was open. When that one sat above and was taller, such as
+  // Psalms, everything below it moves up while the scroll offset stays, leaving the newly opened
+  // book above the viewport. Scroll it back to just under the pinned testament header.
+  useLayoutEffect(() => {
+    if (!revealExpandedRef.current) return;
+    revealExpandedRef.current = false;
+    const list = listRef.current?.getNativeScrollRef();
+    const row = expandedRowRef.current;
+    if (!list || !row) return;
+
+    const pinnedHeaderHeight = expandedTestament
+      ? (groupHeaderHeightsRef.current[expandedTestament] ?? 0) + BookLayout.listGap
+      : 0;
+    list.measureInWindow((_listX, listY) => {
+      row.measureInWindow((_rowX, rowY) => {
+        const hiddenBy = listY + pinnedHeaderHeight - rowY;
+        if (hiddenBy <= 0) return;
+        listRef.current?.scrollToOffset({
+          offset: Math.max(0, scrollOffsetRef.current - hiddenBy),
+          animated: true,
+        });
+      });
+    });
+  }, [expandedBookId, expandedTestament]);
 
   useEffect(() => {
     setExpandedBookId(null);
@@ -160,6 +194,9 @@ export function BookList({
         const expanded = expandAllGroups || (testamentToggles[row.testament] ?? true);
         return (
           <View
+            onLayout={(event) => {
+              groupHeaderHeightsRef.current[row.testament] = event.nativeEvent.layout.height;
+            }}
             style={[
               !row.first && styles.groupSpacing,
               // Opaque so book cards scrolling under the pinned header stay hidden.
@@ -189,31 +226,34 @@ export function BookList({
       const isExpanded = expandedBookId === item.id;
 
       return (
-        <BookCardRow
-          book={item}
-          languageCode={languageCode}
-          audioOnly={audioOnly}
-          isExpanded={isExpanded}
-          chapters={getChapters(item.slug)}
-          chaptersLoading={isLoading(item.slug)}
-          onToggleExpand={() => {
-            Keyboard.dismiss();
-            const willExpand = expandedBookId !== item.id;
-            if (willExpand) {
-              void loadChapters(item.slug);
+        <View ref={isExpanded ? expandedRowRef : undefined} collapsable={false}>
+          <BookCardRow
+            book={item}
+            languageCode={languageCode}
+            audioOnly={audioOnly}
+            isExpanded={isExpanded}
+            chapters={getChapters(item.slug)}
+            chaptersLoading={isLoading(item.slug)}
+            onToggleExpand={() => {
+              Keyboard.dismiss();
+              const willExpand = expandedBookId !== item.id;
+              if (willExpand) {
+                revealExpandedRef.current = true;
+                void loadChapters(item.slug);
+              }
+              setExpandedBookId((current) => (current === item.id ? null : item.id));
+            }}
+            onChapterPress={
+              onChapterPress
+                ? (chapter) => {
+                    Keyboard.dismiss();
+                    onChapterPress(item, chapter);
+                  }
+                : undefined
             }
-            setExpandedBookId((current) => (current === item.id ? null : item.id));
-          }}
-          onChapterPress={
-            onChapterPress
-              ? (chapter) => {
-                  Keyboard.dismiss();
-                  onChapterPress(item, chapter);
-                }
-              : undefined
-          }
-          onDownloadStatusChange={onDownloadStatusChange}
-        />
+            onDownloadStatusChange={onDownloadStatusChange}
+          />
+        </View>
       );
     },
     [
@@ -236,6 +276,7 @@ export function BookList({
 
   return (
     <FlatList
+      ref={listRef}
       key={isEmpty ? 'empty' : 'filled'}
       style={styles.list}
       data={rows}
@@ -266,6 +307,10 @@ export function BookList({
       }
       ItemSeparatorComponent={ItemSeparator}
       contentContainerStyle={styles.content}
+      onScroll={(event) => {
+        scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
+      }}
+      scrollEventThrottle={16}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       initialNumToRender={12}
