@@ -19,13 +19,13 @@ const spans = {
   next: { top: 3564, height: 1800 },
 };
 const bands = getFocusBands(spans, VIEWPORT);
-const { peekAbove, peekBelow } = ChapterFocus;
+const { peekAbove, peekBelowFraction } = ChapterFocus;
 
 describe('getFocusBands', () => {
   it('rests the active chapter between a peek of the chapter above and a peek of the one below', () => {
     expect(bands.active).toEqual({
       top: 1540 - peekAbove,
-      bottom: 1540 + 2000 + peekBelow - VIEWPORT,
+      bottom: 1540 + 2000 - VIEWPORT * (1 - peekBelowFraction),
     });
   });
 
