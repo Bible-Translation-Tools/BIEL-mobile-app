@@ -37,6 +37,7 @@ export const SCHEMA_STATEMENTS = [
     book_slug TEXT NOT NULL,
     book_name TEXT NOT NULL,
     testament TEXT NOT NULL,
+    license TEXT,
     PRIMARY KEY (language_code, book_slug)
   );`,
   `CREATE INDEX IF NOT EXISTS idx_book_catalog_language ON book_catalog(language_code);`,

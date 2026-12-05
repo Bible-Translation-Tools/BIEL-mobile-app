@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BookList } from '@/components/books/book-list';
 import { BooksHeader } from '@/components/books/books-header';
+import { BooksLicenseFooter } from '@/components/books/books-license-footer';
 import { BooksToolbar } from '@/components/books/books-toolbar';
 import { BookLayout } from '@/constants/theme';
 import { stopPlayback } from '@/features/playback';
@@ -35,7 +36,7 @@ export default function BookSelectionScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [listKey, setListKey] = useState(0);
-  const { books, loading, error, refetch, refreshDownloadStatus } = useBooks(ietfCode);
+  const { books, licenses, loading, error, refetch, refreshDownloadStatus } = useBooks(ietfCode);
 
   useFocusEffect(
     useCallback(() => {
@@ -103,6 +104,9 @@ export default function BookSelectionScreen() {
               onChapterPress={handleChapterPress}
               onDownloadStatusChange={refreshDownloadStatus}
               expandAllGroups={searchQuery.trim().length > 0}
+              ListFooterComponent={
+                licenses.length > 0 ? <BooksLicenseFooter licenses={licenses} /> : undefined
+              }
             />
           </>
         ) : (

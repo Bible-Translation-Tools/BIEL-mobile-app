@@ -37,6 +37,7 @@
     "noBooksFound": "Книги не найдены",
     "languageNotFound": "Язык не найден",
     "failedToLoadBooks": "Не удалось загрузить книги",
+    "license": "Лицензия: <licenses/>",
     "accessibility": {
       "expand": "Развернуть {{name}}",
       "collapse": "Свернуть {{name}}",

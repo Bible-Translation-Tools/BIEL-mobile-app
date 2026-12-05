@@ -31,6 +31,7 @@ function localRecordToBookItem(record: {
     downloadStatus: record.hasText ? 'downloaded' : 'pending',
     audioDownloadStatus: record.hasAudio ? 'downloaded' : 'pending',
     hasAudio: record.hasAudio,
+    license: null,
   } satisfies BookItem;
 }
 

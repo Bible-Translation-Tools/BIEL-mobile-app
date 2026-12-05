@@ -19,6 +19,7 @@ function mapCatalogBookToItem(book: CatalogBook): BookItem | null {
     downloadStatus: 'pending',
     audioDownloadStatus: 'pending',
     hasAudio: false,
+    license: book.license,
   };
 }
 
@@ -79,6 +80,7 @@ function downloadedRecordToBookItem(record: { bookSlug: string; bookName: string
     downloadStatus: 'downloaded',
     audioDownloadStatus: 'pending',
     hasAudio: false,
+    license: null,
   };
 }
 
@@ -101,7 +103,8 @@ export async function loadBooksForLanguage(languageCode: string): Promise<BookIt
   }
   for (const record of downloaded) {
     const item = downloadedRecordToBookItem(record);
-    bySlug.set(item.slug.toUpperCase(), item);
+    const key = item.slug.toUpperCase();
+    bySlug.set(key, { ...item, license: bySlug.get(key)?.license ?? null });
   }
 
   return sortBooks([...bySlug.values()]);
