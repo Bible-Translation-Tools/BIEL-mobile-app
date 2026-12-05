@@ -20,4 +20,5 @@ export type BookItem = {
   downloadStatus: DownloadStatus;
   audioDownloadStatus: DownloadStatus;
   hasAudio: boolean;
+  license: string | null;
 };

@@ -23,7 +23,7 @@ export type BooksQueryResult = {
   scriptural_rendering_metadata: {
     book_name: string;
     book_slug: string;
-    rendered_content: { content: { resource_type: string } };
+    rendered_content: { content: { resource_type: string; license: string | null } };
   }[];
   language: { wa_language_metadata: { is_gateway: boolean | null } | null }[];
 };

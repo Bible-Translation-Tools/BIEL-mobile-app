@@ -4,12 +4,12 @@ import type { BookItem, Testament } from '@/types/book';
 
 import { getDb, withSerializedTransaction } from './connection';
 
-type CatalogBook = Pick<BookItem, 'slug' | 'name' | 'testament'>;
+type CatalogBook = Pick<BookItem, 'slug' | 'name' | 'testament' | 'license'>;
 
 export async function upsertBookCatalogRow(
   db: SQLite.SQLiteDatabase,
   languageCode: string,
-  book: CatalogBook,
+  book: Omit<CatalogBook, 'license'>,
 ): Promise<void> {
   await db.runAsync(
     `INSERT INTO book_catalog (language_code, book_slug, book_name, testament)
@@ -33,10 +33,16 @@ export async function replaceBookCatalog(
     await db.runAsync('DELETE FROM book_catalog WHERE language_code = ?', languageCode);
     if (books.length === 0) return;
 
-    const placeholders = books.map(() => '(?, ?, ?, ?)').join(', ');
-    const values = books.flatMap((book) => [languageCode, book.slug, book.name, book.testament]);
+    const placeholders = books.map(() => '(?, ?, ?, ?, ?)').join(', ');
+    const values = books.flatMap((book) => [
+      languageCode,
+      book.slug,
+      book.name,
+      book.testament,
+      book.license,
+    ]);
     await db.runAsync(
-      `INSERT INTO book_catalog (language_code, book_slug, book_name, testament)
+      `INSERT INTO book_catalog (language_code, book_slug, book_name, testament, license)
        VALUES ${placeholders}`,
       values,
     );
@@ -50,8 +56,9 @@ export async function listBookCatalog(languageCode: string): Promise<BookItem[]>
       book_slug: string;
       book_name: string;
       testament: Testament;
+      license: string | null;
     }>(
-      `SELECT book_slug, book_name, testament
+      `SELECT book_slug, book_name, testament, license
        FROM book_catalog
        WHERE language_code = ?
        ORDER BY book_slug ASC`,
@@ -66,6 +73,7 @@ export async function listBookCatalog(languageCode: string): Promise<BookItem[]>
       downloadStatus: 'pending' as const,
       audioDownloadStatus: 'pending' as const,
       hasAudio: false,
+      license: row.license,
     }));
   } catch {
     return [];
