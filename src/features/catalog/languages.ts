@@ -26,12 +26,19 @@ async function fetchLanguageCodesWithChapterAudio(): Promise<Set<string>> {
 export async function fetchLanguages(): Promise<LanguageItem[]> {
   const [catalogLanguages, audioLanguageCodes] = await Promise.all([
     catalogApi.getLanguages(),
-    fetchLanguageCodesWithChapterAudio().catch(() => new Set<string>()),
+    fetchLanguageCodesWithChapterAudio().catch(() => null),
   ]);
 
-  const languages = catalogLanguages.map((language) =>
-    mapCatalogLanguageToItem(language, audioLanguageCodes.has(language.code.toUpperCase())),
-  );
+  // List only languages with something to read or play. Without the audio list, keep them all
+  // rather than hide a language that may have audio.
+  const languages = catalogLanguages
+    .map((language) =>
+      mapCatalogLanguageToItem(
+        language,
+        audioLanguageCodes?.has(language.code.toUpperCase()) ?? false,
+      ),
+    )
+    .filter((language) => language.hasText || language.hasAudio || audioLanguageCodes == null);
   try {
     await replaceLanguageCatalog(languages);
   } catch {
