@@ -28,6 +28,8 @@ import type { ChapterContent } from '@/types/reading';
 const SETTLE_MIN_MS = 180;
 const SETTLE_MAX_MS = 2000;
 const SPRING_BACK_MS = 320;
+/** Moving on to a neighbor slides at most this long, even after a slow flick. */
+const COMMIT_MAX_MS = 400;
 const PLATFORM = Platform.OS === 'ios' ? 'ios' : 'android';
 
 /** Gesture state, kept on the UI thread between scroll events. */
@@ -140,8 +142,11 @@ export function useChapterFocusScroll({ chapterWindow, setActiveChapter }: Optio
     scheduleOnRN(setActiveChapter, chapter);
   }
 
-  /** Eases from `from` to `target`, matching `velocity` when already heading there. */
-  function settleTo(from: number, target: number, velocity: number) {
+  /**
+   * Eases from `from` to `target`, matching `velocity` when already heading there, within
+   * `maxDuration` ms.
+   */
+  function settleTo(from: number, target: number, velocity: number, maxDuration = SETTLE_MAX_MS) {
     'worklet';
     const distance = target - from;
     if (Math.abs(distance) < 1) {
@@ -153,8 +158,8 @@ export function useChapterFocusScroll({ chapterWindow, setActiveChapter }: Optio
     const speed = velocity * distance > 0 ? Math.abs(velocity) : 0;
     const duration =
       speed > 0
-        ? Math.min(Math.max((3 * Math.abs(distance)) / speed, SETTLE_MIN_MS), SETTLE_MAX_MS)
-        : SPRING_BACK_MS;
+        ? Math.min(Math.max((3 * Math.abs(distance)) / speed, SETTLE_MIN_MS), maxDuration)
+        : Math.min(SPRING_BACK_MS, maxDuration);
     isSettling.set(true);
     settleOffset.set(from);
     settleOffset.set(
@@ -184,7 +189,11 @@ export function useChapterFocusScroll({ chapterWindow, setActiveChapter }: Optio
     if (plan.kind === 'momentum') return;
 
     context.phase = 'idle';
-    if (plan.kind === 'commit') moveFocus(focus.neighbors[plan.direction]);
+    if (plan.kind === 'commit') {
+      moveFocus(focus.neighbors[plan.direction]);
+      settleTo(offset, plan.offset, velocity, COMMIT_MAX_MS);
+      return;
+    }
     settleTo(offset, plan.offset, velocity);
   }
 

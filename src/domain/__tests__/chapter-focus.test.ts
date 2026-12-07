@@ -19,12 +19,12 @@ const spans = {
   next: { top: 3564, height: 1800 },
 };
 const bands = getFocusBands(spans, VIEWPORT);
-const { peekAbove, peekBelowFraction } = ChapterFocus;
+const { peekAboveFraction, peekBelowFraction } = ChapterFocus;
 
 describe('getFocusBands', () => {
   it('rests the active chapter between a peek of the chapter above and a peek of the one below', () => {
     expect(bands.active).toEqual({
-      top: 1540 - peekAbove,
+      top: 1540 - VIEWPORT * peekAboveFraction,
       bottom: 1540 + 2000 - VIEWPORT * (1 - peekBelowFraction),
     });
   });
@@ -104,7 +104,7 @@ describe('getFocusAround', () => {
         platform: 'android',
       });
       expect(plan).toEqual({ kind: 'commit', direction: 'prev', offset: short.top });
-      expect(short.top).toBe(2764 - peekAbove);
+      expect(short.top).toBe(2764 - VIEWPORT * peekAboveFraction);
       expect(getDragFocus(short.top + 1, from118)).toBe('prev');
     });
   });
@@ -193,11 +193,47 @@ describe('planRelease', () => {
     expect(release({ velocity: -6 })).toEqual({ kind: 'settle', offset: bands.active.top });
   });
 
-  it('springs a slow drag past the end back to the end', () => {
+  it('springs a short pull past the end back to the end', () => {
     const plan = release({
-      offset: bands.active.bottom + 110,
+      offset: bands.active.bottom + ChapterFocus.commitDistance - 1,
       dragStartOffset: bands.active.bottom,
       velocity: 0.1,
+    });
+    expect(plan).toEqual({ kind: 'settle', offset: bands.active.bottom });
+  });
+
+  it('moves on to the next chapter after a slow pull from the end past the commit distance', () => {
+    const plan = release({
+      offset: bands.active.bottom + ChapterFocus.commitDistance,
+      dragStartOffset: bands.active.bottom,
+      velocity: 0,
+    });
+    expect(plan).toEqual({ kind: 'commit', direction: 'next', offset: bands.next!.top });
+  });
+
+  it('moves back to the previous chapter after a slow pull from the top past the commit distance', () => {
+    const plan = release({
+      offset: bands.active.top - ChapterFocus.commitDistance,
+      dragStartOffset: bands.active.top,
+      velocity: 0,
+    });
+    expect(plan).toEqual({ kind: 'commit', direction: 'prev', offset: bands.prev!.bottom });
+  });
+
+  it('springs back a long pull that was easing back when the finger lifted', () => {
+    const plan = release({
+      offset: bands.active.bottom + ChapterFocus.commitDistance + 40,
+      dragStartOffset: bands.active.bottom,
+      velocity: -0.2,
+    });
+    expect(plan).toEqual({ kind: 'settle', offset: bands.active.bottom });
+  });
+
+  it('springs back a long pull that started mid-chapter', () => {
+    const plan = release({
+      offset: bands.active.bottom + ChapterFocus.commitDistance + 40,
+      dragStartOffset: 2000,
+      velocity: 0,
     });
     expect(plan).toEqual({ kind: 'settle', offset: bands.active.bottom });
   });
