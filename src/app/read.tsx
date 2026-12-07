@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { ActivityIndicator, type LayoutChangeEvent, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedReaction } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -113,9 +113,19 @@ export default function ReadingScreen() {
     currentPlayingChapterRef.current = currentPlayingChapter;
   }, [currentPlayingChapter]);
 
-  const focus = useChapterFocusScroll({ chapterWindow, setActiveChapter });
-
-  const { liveOffset } = focus;
+  const {
+    scrollRef,
+    liveOffset,
+    mountedChapters,
+    maintainVisibleContentPosition,
+    spansRef,
+    viewportHeightRef,
+    getRestBand,
+    scrollHandler,
+    setBottomInset,
+    onViewportLayout,
+    onChapterLayout,
+  } = useChapterFocusScroll({ chapterWindow, setActiveChapter });
   useAnimatedReaction(
     () => liveOffset.get() > ReadingLayout.toolbarTitleScrollThreshold,
     (pastTitle, previous) => {
@@ -133,10 +143,10 @@ export default function ReadingScreen() {
     const chapter = currentPlayingChapterRef.current;
     if (verse == null || chapter == null) return;
 
-    const chapterSpan = focus.spansRef.current.get(chapter);
+    const chapterSpan = spansRef.current.get(chapter);
     const verseY = verseLayoutsRef.current.get(chapter)?.get(verse);
-    const restBand = focus.getRestBand(chapter);
-    const viewportH = focus.viewportHeightRef.current;
+    const restBand = getRestBand(chapter);
+    const viewportH = viewportHeightRef.current;
     if (!chapterSpan || verseY == null || !restBand || viewportH <= 0) {
       if (scrollRetryCountRef.current < 3) {
         scrollRetryCountRef.current += 1;
@@ -158,7 +168,7 @@ export default function ReadingScreen() {
 
     setActiveChapter(chapter);
     const offset = Math.min(Math.max(verseAbsoluteY - TOP_PAD, restBand.top), restBand.bottom);
-    focus.scrollRef.current?.scrollTo({ y: Math.max(0, offset), animated: true });
+    scrollRef.current?.scrollTo({ y: Math.max(0, offset), animated: true });
   };
 
   const { fontSize, lineHeight } = useReadingTextStyles();
@@ -173,10 +183,17 @@ export default function ReadingScreen() {
     }
   };
 
-  const handleVerseLayout = (chapterValue: number, verseToY: Map<number, number>) => {
-    verseLayoutsRef.current.set(chapterValue, verseToY);
+  const handleVerseLayout = useStableHandler(
+    (chapterValue: number, verseToY: Map<number, number>) => {
+      verseLayoutsRef.current.set(chapterValue, verseToY);
+      rescrollIfPlaying(chapterValue);
+    },
+  );
+
+  const handleChapterLayout = useStableHandler((chapterValue: number, event: LayoutChangeEvent) => {
+    onChapterLayout(chapterValue, event);
     rescrollIfPlaying(chapterValue);
-  };
+  });
 
   useEffect(() => {
     if (openAudio && resumedPlaybackChapter != null) return;
@@ -263,7 +280,7 @@ export default function ReadingScreen() {
 
   usePersistReadingCheckpoint(readingCheckpoint);
 
-  const lastMounted = focus.mountedChapters.at(-1)?.chapter;
+  const lastMounted = mountedChapters.at(-1)?.chapter;
   const listFooter =
     lastMounted !== activeChapter ? null : nextChapterUnavailable ? (
       <ChapterUnavailablePlaceholder />
@@ -318,16 +335,16 @@ export default function ReadingScreen() {
           <ChapterUnavailablePlaceholder fill />
         ) : chapterWindow ? (
           <Animated.ScrollView
-            ref={focus.scrollRef}
+            ref={scrollRef}
             style={styles.list}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
             scrollsToTop={false}
-            maintainVisibleContentPosition={focus.maintainVisibleContentPosition}
-            onScroll={focus.scrollHandler}
+            maintainVisibleContentPosition={maintainVisibleContentPosition}
+            onScroll={scrollHandler}
             scrollEventThrottle={16}
-            onLayout={focus.onViewportLayout}>
-            {focus.mountedChapters.map((item, index) => (
+            onLayout={onViewportLayout}>
+            {mountedChapters.map((item, index) => (
               <ChapterItem
                 key={item.chapter}
                 bookName={displayBookName}
@@ -337,14 +354,9 @@ export default function ReadingScreen() {
                 highlightedVerse={
                   item.chapter === currentPlayingChapter ? currentPlayingVerse : null
                 }
-                onLayout={(event) => {
-                  focus.onChapterLayout(item.chapter, event);
-                  rescrollIfPlaying(item.chapter);
-                }}
+                onLayout={handleChapterLayout}
                 onVerseLayout={handleVerseLayout}
-                onVersePress={
-                  isAudioPanelOpen ? (verse) => handleVersePress(item.chapter, verse) : undefined
-                }
+                onVersePress={isAudioPanelOpen ? handleVersePress : undefined}
               />
             ))}
             {listFooter}
@@ -364,7 +376,7 @@ export default function ReadingScreen() {
             onCurrentChapterChange={setCurrentPlayingChapter}
             onPanelHeightChange={(height) => {
               audioPanelHeightRef.current = height;
-              focus.setBottomInset(height);
+              setBottomInset(height);
               if (height > 0) scrollToPlayingVerse();
             }}
             onPanelOpenChange={(open) => {
@@ -377,6 +389,18 @@ export default function ReadingScreen() {
       </SafeAreaView>
     </View>
   );
+}
+
+/**
+ * A function whose identity never changes and that calls the latest `handler`, so a memoized chapter
+ * is not re-rendered just because the screen built a new callback.
+ */
+function useStableHandler<Args extends unknown[]>(handler: (...args: Args) => void) {
+  const handlerRef = useRef(handler);
+  useLayoutEffect(() => {
+    handlerRef.current = handler;
+  });
+  return useCallback((...args: Args) => handlerRef.current(...args), []);
 }
 
 const styles = StyleSheet.create({

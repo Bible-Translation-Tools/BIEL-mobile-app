@@ -28,7 +28,9 @@ The same rules apply going up.
 
 ## Chapter window
 
-`useReaderScroll` holds a `ChapterWindow`: `{ prev, active, next }`. Only these three chapters are mounted. Chapters up to two on each side are kept in a cache, so moving to a neighbor is synchronous and its own neighbor is usually ready.
+`useReaderScroll` holds a `ChapterWindow`: `{ before, active, after }`, with up to two fetched chapters on each side, nearest first. Only these chapters are mounted, and the same two on each side are kept in a cache, so moving to a neighbor is synchronous.
+
+Two are mounted on each side, not one, so that a neighbor has the chapter beyond it laid out. A neighbor's rest band is the one it rests in once it has focus, with a peek of both of its own neighbors. For a chapter shorter than the viewport, such as Psalm 117, that band is a single offset, its top minus `peekAbove`, and the list shows the chapter after it below. With only one neighbor mounted, the list could not reach that offset before the window moved on: a flick back from Psalm 118 stopped at the top of the content, a drag back could never pass the flip point, and the list rested 72dp off once Psalm 116 mounted.
 
 `setActiveChapter(chapter)` is the only way to move the window. `activeChapter` is the one source for the toolbar title, download context, reading checkpoint, and audio prev/next.
 
@@ -40,7 +42,7 @@ Each chapter has a range of scroll offsets it can rest in:
 
 ```
 top    = span.top - peekAbove                                   (-Infinity for the first chapter)
-bottom = max(top, span.top + span.height + peekBelow - viewport) (+Infinity for the last chapter)
+bottom = max(top, span.top + span.height - viewport × (1 - peekBelowFraction)) (+Infinity for the last chapter)
 ```
 
 `viewport` is the list height less the open audio panel. A chapter shorter than the viewport rests only at its top.
@@ -80,8 +82,8 @@ The fling stop is predicted with Android `OverScroller` spline physics, and with
 | Value | Setting | Why |
 |-------|---------|-----|
 | `peekAbove` | 72dp | One or two faded lines of the previous chapter above the heading, as in YouVersion |
-| `peekBelow` | 128dp | About 360px of the next chapter on the test phone, inside YouVersion's 300–400px |
-| Flip point | Midpoint + 24dp | On a phone this is ~300dp past the end: a 300px pull springs back and a 1200px drag flips |
+| `peekBelowFraction` | 0.5 of the visible list | The chapter's last verse rests mid-screen, readable without scrolling into the next chapter |
+| Flip point | Midpoint + 24dp | About 160dp past the rest edge on the Pixel 3a (635dp visible list): a 300px pull springs back and a 600px drag flips |
 | `commitVelocity` | 0.5 dp/ms | A short flick from rest moves on; a slow pull does not |
 | `velocityWindow` | 64ms | About four frames at 60Hz: enough samples to smooth a fling, short enough to follow the finger |
 | `restSlop` | 12dp | Treats a drag that starts on the edge as starting from rest, despite rounding |

@@ -7,17 +7,27 @@ import { getChapterContent } from '@/features/reading';
 import { useOnReconnect } from '@/hooks/use-on-reconnect';
 import type { ChapterContent } from '@/types/reading';
 
-/** The chapter being read and the neighbors mounted around it. Nothing else stays mounted. */
+/**
+ * The chapter being read and the fetched chapters mounted around it, nearest first on each side.
+ * Nothing else stays mounted.
+ */
 export type ChapterWindow = {
-  prev: ChapterContent | null;
+  before: ChapterContent[];
   active: ChapterContent;
-  next: ChapterContent | null;
+  after: ChapterContent[];
 };
 
 const NO_CHAPTERS: number[] = [];
 
 /** How many chapters on each side of the active one stay fetched, so moving on is instant. */
 const CACHE_REACH = 2;
+
+/**
+ * How many chapters on each side of the active one stay mounted. Two, so a neighbor has the chapter
+ * beyond it laid out: a short neighbor, like Psalm 117, rests with a peek of both of its own
+ * neighbors, and the list must reach that offset before the window moves on.
+ */
+const MOUNT_REACH = 2;
 
 export function getAdjacentChapter(
   available: number[],
@@ -64,16 +74,38 @@ function createChapterCache(languageCode: string, bookSlug: string) {
   };
 }
 
+/** The fetched chapters next to `active` going `step` away from it, stopping at the first gap. */
+function fetchedBeside(
+  active: ChapterContent,
+  available: number[],
+  cache: ChapterCache,
+  step: -1 | 1,
+): ChapterContent[] {
+  const chapters: ChapterContent[] = [];
+  let chapter = active.chapter;
+  while (chapters.length < MOUNT_REACH) {
+    const content = cache.get(getAdjacentChapter(available, chapter, step));
+    if (!content) break;
+    chapters.push(content);
+    chapter = content.chapter;
+  }
+  return chapters;
+}
+
 function windowAround(
   active: ChapterContent,
   available: number[],
   cache: ChapterCache,
 ): ChapterWindow {
   return {
-    prev: cache.get(getAdjacentChapter(available, active.chapter, -1)),
+    before: fetchedBeside(active, available, cache, -1),
     active,
-    next: cache.get(getAdjacentChapter(available, active.chapter, 1)),
+    after: fetchedBeside(active, available, cache, 1),
   };
+}
+
+function sameChapters(a: ChapterContent[], b: ChapterContent[]) {
+  return a.length === b.length && a.every((item, index) => item === b[index]);
 }
 
 type ReaderState = { available: number[]; window: ChapterWindow };
@@ -164,8 +196,6 @@ export function useReaderScroll(
   const chapterWindow = reader?.window ?? null;
   const availableChapters = reader?.available ?? NO_CHAPTERS;
   const activeChapter = chapterWindow?.active.chapter;
-  const prevChapter =
-    activeChapter == null ? null : getAdjacentChapter(availableChapters, activeChapter, -1);
   const nextChapter =
     activeChapter == null ? null : getAdjacentChapter(availableChapters, activeChapter, 1);
 
@@ -186,22 +216,22 @@ export function useReaderScroll(
     );
     cache.keepOnly(new Set(reach));
 
-    const fill = (chapter: number | null, slot: 'prev' | 'next') => {
-      if (chapter == null) return;
-      cache.load(chapter).then(
-        (content) =>
-          setReader((current) =>
-            current?.window.active.chapter === activeChapter && current.window[slot] == null
-              ? { ...current, window: { ...current.window, [slot]: content } }
-              : current,
-          ),
-        () => setFailedChapters((failed) => new Set(failed).add(chapter)),
-      );
-    };
-    fill(prevChapter, 'prev');
-    fill(nextChapter, 'next');
-    for (const chapter of reach) cache.load(chapter).catch(() => {});
-  }, [activeChapter, prevChapter, nextChapter, availableChapters, reconnects]);
+    // Mounts each chapter in reach as it arrives.
+    const mount = () =>
+      setReader((current) => {
+        if (current?.window.active.chapter !== activeChapter) return current;
+        const window = windowAround(current.window.active, current.available, cache);
+        return sameChapters(window.before, current.window.before) &&
+          sameChapters(window.after, current.window.after)
+          ? current
+          : { ...current, window };
+      });
+    for (const chapter of reach) {
+      cache
+        .load(chapter)
+        .then(mount, () => setFailedChapters((failed) => new Set(failed).add(chapter)));
+    }
+  }, [activeChapter, availableChapters, reconnects]);
 
   const nextChapterUnavailable = nextChapter != null && failedChapters.has(nextChapter);
 
@@ -210,7 +240,8 @@ export function useReaderScroll(
     activeChapter,
     availableChapters,
     loading,
-    loadingNext: nextChapter != null && chapterWindow?.next == null && !nextChapterUnavailable,
+    loadingNext:
+      nextChapter != null && chapterWindow?.after.length === 0 && !nextChapterUnavailable,
     nextChapterUnavailable,
     error,
     audioOnlyFallback,

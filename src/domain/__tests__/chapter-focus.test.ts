@@ -19,13 +19,13 @@ const spans = {
   next: { top: 3564, height: 1800 },
 };
 const bands = getFocusBands(spans, VIEWPORT);
-const { peekAbove, peekBelow } = ChapterFocus;
+const { peekAbove, peekBelowFraction } = ChapterFocus;
 
 describe('getFocusBands', () => {
   it('rests the active chapter between a peek of the chapter above and a peek of the one below', () => {
     expect(bands.active).toEqual({
       top: 1540 - peekAbove,
-      bottom: 1540 + 2000 + peekBelow - VIEWPORT,
+      bottom: 1540 + 2000 - VIEWPORT * (1 - peekBelowFraction),
     });
   });
 
@@ -64,13 +64,49 @@ describe('getFocusAround', () => {
 
   it('leaves the far edge open for the last mounted chapter', () => {
     expect(getFocusAround(layout, 4)).toEqual({
-      bands: getFocusBands({ prev: spans.active, active: spans.next }, VIEWPORT),
+      bands: getFocusBands({ prev: spans.active, active: spans.next }, VIEWPORT, {
+        prev: true,
+        next: false,
+      }),
       neighbors: { prev: 3, next: undefined },
     });
   });
 
   it('has nothing for a chapter that is not mounted', () => {
     expect(getFocusAround(layout, 9)).toBeNull();
+  });
+
+  describe('around a chapter shorter than the viewport, like Psalm 117', () => {
+    const psalms = {
+      chapters: [
+        { chapter: 115, span: { top: 16, height: 1200 } },
+        { chapter: 116, span: { top: 1240, height: 1500 } },
+        { chapter: 117, span: { top: 2764, height: 250 } },
+        { chapter: 118, span: { top: 3038, height: 2500 } },
+        { chapter: 119, span: { top: 5562, height: 9000 } },
+      ],
+      viewportHeight: VIEWPORT,
+    };
+    const short = getFocusAround(psalms, 117)!.bands.active;
+
+    it('gives a neighbor the band it rests in once it has focus', () => {
+      expect(getFocusAround(psalms, 118)!.bands.prev).toEqual(short);
+      expect(getFocusAround(psalms, 116)!.bands.next).toEqual(short);
+    });
+
+    it('moves on to it at an offset the list can reach', () => {
+      const from118 = getFocusAround(psalms, 118)!.bands;
+      const plan = planRelease({
+        offset: from118.active.top - 40,
+        velocity: -2,
+        bands: from118,
+        dragStartOffset: from118.active.top,
+        platform: 'android',
+      });
+      expect(plan).toEqual({ kind: 'commit', direction: 'prev', offset: short.top });
+      expect(short.top).toBe(2764 - peekAbove);
+      expect(getDragFocus(short.top + 1, from118)).toBe('prev');
+    });
   });
 });
 

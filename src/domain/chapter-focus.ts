@@ -29,7 +29,8 @@ export type ReleasePlan =
 
 export const ChapterFocus = {
   peekAbove: 72,
-  peekBelow: 128,
+  /** Share of the visible list the next chapter peeks into, so a chapter's last verse rests mid-screen. */
+  peekBelowFraction: 0.5,
   /** How close to a rest edge a drag must start to count as starting from rest. */
   restSlop: 12,
   /** dp/ms. A release faster than this from a rest edge moves to the next chapter. */
@@ -44,17 +45,25 @@ function restBand(span: ChapterSpan, viewportHeight: number, hasPrev: boolean, h
   'worklet';
   const top = hasPrev ? span.top - ChapterFocus.peekAbove : -Infinity;
   const bottom = hasNext
-    ? Math.max(top, span.top + span.height + ChapterFocus.peekBelow - viewportHeight)
+    ? Math.max(top, span.top + span.height - viewportHeight * (1 - ChapterFocus.peekBelowFraction))
     : Infinity;
   return { top, bottom };
 }
 
-export function getFocusBands(spans: FocusSpans, viewportHeight: number): FocusBands {
+/**
+ * `outer` says whether each neighbor has a chapter of its own beyond it, so a neighbor's band is
+ * the one it rests in once it has focus.
+ */
+export function getFocusBands(
+  spans: FocusSpans,
+  viewportHeight: number,
+  outer: { prev: boolean; next: boolean } = { prev: false, next: false },
+): FocusBands {
   'worklet';
   return {
-    prev: spans.prev && restBand(spans.prev, viewportHeight, false, true),
+    prev: spans.prev && restBand(spans.prev, viewportHeight, outer.prev, true),
     active: restBand(spans.active, viewportHeight, spans.prev != null, spans.next != null),
-    next: spans.next && restBand(spans.next, viewportHeight, true, false),
+    next: spans.next && restBand(spans.next, viewportHeight, true, outer.next),
   };
 }
 
@@ -72,6 +81,7 @@ export function getFocusAround(layout: FocusLayout, chapter: number): FocusAroun
     bands: getFocusBands(
       { prev: prev?.span, active: active.span, next: next?.span },
       viewportHeight,
+      { prev: index > 1, next: index < chapters.length - 2 },
     ),
     neighbors: { prev: prev?.chapter, next: next?.chapter },
   };
