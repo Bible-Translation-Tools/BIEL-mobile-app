@@ -38,6 +38,11 @@ export const ChapterFocus = {
   commitVelocity: 0.5,
   /** dp. A drag from a rest edge pulled this far past it moves to the neighbor on release, at any speed. */
   commitDistance: 96,
+  /**
+   * ms. A fling heading past an edge keeps its native speed until braking onto the edge would take
+   * this long, then eases onto it, as YouVersion does. The ease starts at the fling's speed.
+   */
+  brakeTime: 180,
   /** Past the midpoint between two rest edges, a drag hands focus to the neighbor. */
   flipHysteresis: 24,
   /** ms. Scroll velocity is measured over this much of the recent scroll: about four frames at 60Hz. */
@@ -195,8 +200,15 @@ export function planRelease({
   const rest = Math.min(Math.max(offset, active.top), active.bottom);
   if (Math.abs(rest - offset) >= 1) return { kind: 'settle', offset: rest };
 
-  const stop = rest + Math.sign(velocity) * getFlingDistance(Math.abs(velocity), platform);
-  if (stop > active.bottom) return { kind: 'settle', offset: active.bottom };
-  if (stop < active.top) return { kind: 'settle', offset: active.top };
+  // An ease-out-cubic over `brakeTime` that starts at `speed` covers speed × brakeTime / 3.
+  const speed = Math.abs(velocity);
+  const brakeDistance = (speed * ChapterFocus.brakeTime) / 3;
+  const stop = rest + Math.sign(velocity) * getFlingDistance(speed, platform);
+  if (stop > active.bottom && active.bottom - rest <= brakeDistance) {
+    return { kind: 'settle', offset: active.bottom };
+  }
+  if (stop < active.top && rest - active.top <= brakeDistance) {
+    return { kind: 'settle', offset: active.top };
+  }
   return { kind: 'momentum' };
 }

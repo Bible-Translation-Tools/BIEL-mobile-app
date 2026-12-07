@@ -185,12 +185,25 @@ describe('planRelease', () => {
     expect(release({ velocity: 0.3 })).toEqual({ kind: 'momentum' });
   });
 
-  it('stops a hard fling at the end of the chapter', () => {
-    expect(release({ velocity: 6 })).toEqual({ kind: 'settle', offset: bands.active.bottom });
+  const brakeDistance = (speed: number) => (speed * ChapterFocus.brakeTime) / 3;
+
+  it('keeps a hard fling at full speed while the end of the chapter is far off', () => {
+    expect(release({ velocity: 6 })).toEqual({ kind: 'momentum' });
+    expect(release({ velocity: -6 })).toEqual({ kind: 'momentum' });
   });
 
-  it('stops a hard upward fling at the top of the chapter', () => {
-    expect(release({ velocity: -6 })).toEqual({ kind: 'settle', offset: bands.active.top });
+  it('brakes a hard fling onto the end of the chapter once it is a brake away', () => {
+    const offset = bands.active.bottom - brakeDistance(6);
+    expect(release({ offset, velocity: 6 })).toEqual({
+      kind: 'settle',
+      offset: bands.active.bottom,
+    });
+    expect(release({ offset: offset - 1, velocity: 6 })).toEqual({ kind: 'momentum' });
+  });
+
+  it('brakes a hard upward fling onto the top of the chapter once it is a brake away', () => {
+    const offset = bands.active.top + brakeDistance(6);
+    expect(release({ offset, velocity: -6 })).toEqual({ kind: 'settle', offset: bands.active.top });
   });
 
   it('springs a short pull past the end back to the end', () => {

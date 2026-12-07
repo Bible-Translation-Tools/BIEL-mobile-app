@@ -28,6 +28,7 @@ import type { ChapterContent } from '@/types/reading';
 const SETTLE_MIN_MS = 180;
 const SETTLE_MAX_MS = 2000;
 const SPRING_BACK_MS = 320;
+const FRAME_MS = 1000 / 60;
 /** Moving on to a neighbor slides at most this long, even after a slow flick. */
 const COMMIT_MAX_MS = 400;
 const PLATFORM = Platform.OS === 'ios' ? 'ios' : 'android';
@@ -156,12 +157,17 @@ export function useChapterFocusScroll({ chapterWindow, setActiveChapter }: Optio
       return;
     }
     const speed = velocity * distance > 0 ? Math.abs(velocity) : 0;
+    // A timing animation shows its start value for a whole frame. Start a frame along the way at
+    // the current speed, so taking over a fling doesn't stall it for a frame.
+    const lead = Math.sign(distance) * Math.min(Math.abs(distance), speed * FRAME_MS);
+    const start = from + lead;
+    const remaining = Math.abs(target - start);
     const duration =
       speed > 0
-        ? Math.min(Math.max((3 * Math.abs(distance)) / speed, SETTLE_MIN_MS), maxDuration)
+        ? Math.min(Math.max((3 * remaining) / speed, SETTLE_MIN_MS), maxDuration)
         : Math.min(SPRING_BACK_MS, maxDuration);
     isSettling.set(true);
-    settleOffset.set(from);
+    settleOffset.set(start);
     settleOffset.set(
       withTiming(target, { duration, easing: Easing.out(Easing.cubic) }, (finished) => {
         isSettling.set(false);
