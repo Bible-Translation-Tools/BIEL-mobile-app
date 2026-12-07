@@ -29,6 +29,10 @@ type ChapterGridProps = {
   chapters: ChapterItem[];
   loading?: boolean;
   onChapterPress?: (chapter: ChapterItem) => void;
+  /** The chapter being read, drawn highlighted. */
+  selectedChapter?: number;
+  /** Reports where the selected chapter's cell sits, as a y offset within the grid. */
+  onSelectedChapterLayout?: (y: number) => void;
 };
 
 const CELL_PADDING_HORIZONTAL = 4;
@@ -73,7 +77,13 @@ function getChapterAccessibilityLabel(
   return t('accessibility.chapter', { number: chapter.number });
 }
 
-export function ChapterGrid({ chapters, loading = false, onChapterPress }: ChapterGridProps) {
+export function ChapterGrid({
+  chapters,
+  loading = false,
+  onChapterPress,
+  selectedChapter,
+  onSelectedChapterLayout,
+}: ChapterGridProps) {
   const theme = useTheme();
   const { t } = useTranslation('books');
   const { t: tl } = useTranslation('library');
@@ -119,7 +129,8 @@ export function ChapterGrid({ chapters, loading = false, onChapterPress }: Chapt
           ? chapters.map((chapter) => {
               const available = isChapterAvailable(chapter);
               const indicator = available ? getChapterContentIndicator(chapter) : null;
-              const colors = indicator ? CONTENT_TYPE_COLORS[indicator] : null;
+              const selected = chapter.number === selectedChapter;
+              const colors = indicator && !selected ? CONTENT_TYPE_COLORS[indicator] : null;
 
               return (
                 <Pressable
@@ -128,19 +139,30 @@ export function ChapterGrid({ chapters, loading = false, onChapterPress }: Chapt
                     styles.cell,
                     {
                       width: cellSize,
-                      backgroundColor: colors
-                        ? theme[colors.background]
-                        : available
-                          ? theme.backgroundElement
-                          : theme.backgroundSelected,
-                      borderColor: colors ? theme[colors.foreground] : theme.border,
+                      backgroundColor: selected
+                        ? theme.chapterSelectedBackground
+                        : colors
+                          ? theme[colors.background]
+                          : available
+                            ? theme.backgroundElement
+                            : theme.backgroundSelected,
+                      borderColor: selected
+                        ? theme.chapterSelectedBorder
+                        : colors
+                          ? theme[colors.foreground]
+                          : theme.border,
                       opacity: available ? (pressed ? 0.85 : 1) : 1,
                     },
                   ]}
                   onPress={available ? () => onChapterPress?.(chapter) : undefined}
                   disabled={!available}
                   accessibilityRole="button"
-                  accessibilityState={{ disabled: !available }}
+                  accessibilityState={{ disabled: !available, selected }}
+                  onLayout={
+                    selected && onSelectedChapterLayout
+                      ? (event) => onSelectedChapterLayout(event.nativeEvent.layout.y)
+                      : undefined
+                  }
                   accessibilityLabel={getChapterAccessibilityLabel(
                     chapter,
                     available,
