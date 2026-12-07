@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { bookLicenses } from '@/domain/book-license';
 import { fetchBooksForLanguage, loadBooksForLanguage } from '@/features/catalog';
 import { fetchLanguageAudioBooks } from '@/features/downloads';
 import { loadDownloadedBookSlugsByKind } from '@/features/library';
@@ -167,5 +168,12 @@ export function useBooks(languageCode: string | undefined) {
   // Offline the list may hold only downloaded books; fetch the full one once back online.
   useOnReconnect(refetch);
 
-  return { books, loading, error, refetch, refreshDownloadStatus };
+  return {
+    books,
+    licenses: bookLicenses(books),
+    loading,
+    error,
+    refetch,
+    refreshDownloadStatus,
+  };
 }

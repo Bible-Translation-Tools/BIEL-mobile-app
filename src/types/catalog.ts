@@ -30,6 +30,7 @@ export type CatalogBook = {
   bookSlug: string;
   bookName: string;
   resourceType: string;
+  license: string | null;
 };
 
 /** A downloadable chapter audio or timing file. */

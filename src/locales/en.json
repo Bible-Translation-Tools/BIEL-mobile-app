@@ -37,6 +37,7 @@
     "noBooksFound": "No books found",
     "languageNotFound": "Language not found",
     "failedToLoadBooks": "Failed to load books",
+    "license": "License: <licenses/>",
     "accessibility": {
       "expand": "Expand {{name}}",
       "collapse": "Collapse {{name}}",

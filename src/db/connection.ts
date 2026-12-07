@@ -30,6 +30,7 @@ export async function initDatabase(): Promise<void> {
   await db.execAsync(SCHEMA_STATEMENTS.join('\n'));
   await ensureColumn(db, 'books', 'content_hash', 'TEXT');
   await ensureColumn(db, 'scripture_chapters', 'content_hash', 'TEXT');
+  await ensureColumn(db, 'book_catalog', 'license', 'TEXT');
 }
 
 async function ensureColumn(

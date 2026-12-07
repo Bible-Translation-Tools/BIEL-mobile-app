@@ -96,6 +96,7 @@ export function createGraphqlCatalogApi(): BielCatalogApi {
           bookSlug: book.book_slug,
           bookName: book.book_name,
           resourceType: book.rendered_content.content.resource_type,
+          license: book.rendered_content.content.license ?? null,
         })),
       };
     },
