@@ -1,12 +1,20 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { BookLayout, Typography, type ThemeColor } from '@/constants/theme';
 import { CHAPTER_CONTENT_LEGEND_ORDER, getChapterContentIndicator } from '@/domain/content-type';
 import { useTheme } from '@/hooks/use-theme';
 import type { ChapterItem } from '@/types/book';
 import type { ContentTypeIndicator } from '@/types/content-type';
+import { getChapterGridColumns } from '@/utils/chapter-grid-columns';
 
 const CONTENT_TYPE_COLORS: Record<
   ContentTypeIndicator,
@@ -23,10 +31,12 @@ type ChapterGridProps = {
   onChapterPress?: (chapter: ChapterItem) => void;
 };
 
-function getCellSize(gridWidth: number): number {
-  const columns = BookLayout.chapterColumns;
-  const gap = BookLayout.chapterGap;
-  return (gridWidth - (columns - 1) * gap) / columns;
+const CELL_PADDING_HORIZONTAL = 4;
+const CELL_BORDER_WIDTH = 1;
+const CELL_LABEL_FONT_SIZE = 16;
+
+function getCellSize(gridWidth: number, columns: number): number {
+  return (gridWidth - (columns - 1) * BookLayout.chapterGap) / columns;
 }
 
 function isChapterAvailable(chapter: ChapterItem): boolean {
@@ -67,9 +77,19 @@ export function ChapterGrid({ chapters, loading = false, onChapterPress }: Chapt
   const theme = useTheme();
   const { t } = useTranslation('books');
   const { t: tl } = useTranslation('library');
+  const { fontScale } = useWindowDimensions();
   const [gridWidth, setGridWidth] = useState(0);
 
-  const cellSize = gridWidth > 0 ? getCellSize(gridWidth) : 0;
+  const columns = getChapterGridColumns({
+    gridWidth,
+    gap: BookLayout.chapterGap,
+    maxColumns: BookLayout.chapterColumns,
+    maxChapterNumber: Math.max(0, ...chapters.map((chapter) => chapter.number)),
+    fontSize: CELL_LABEL_FONT_SIZE,
+    fontScale,
+    cellInset: 2 * (CELL_PADDING_HORIZONTAL + CELL_BORDER_WIDTH),
+  });
+  const cellSize = gridWidth > 0 ? getCellSize(gridWidth, columns) : 0;
   const legendIndicators = getPresentContentIndicators(chapters);
 
   if (loading) {
@@ -184,14 +204,14 @@ const styles = StyleSheet.create({
   cell: {
     minHeight: BookLayout.chapterCellMinHeight,
     paddingVertical: BookLayout.chapterCellPadding,
-    paddingHorizontal: 4,
+    paddingHorizontal: CELL_PADDING_HORIZONTAL,
     borderRadius: BookLayout.chapterCellRadius,
-    borderWidth: 1,
+    borderWidth: CELL_BORDER_WIDTH,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cellLabel: {
-    fontSize: 16,
+    fontSize: CELL_LABEL_FONT_SIZE,
     fontWeight: '500',
     lineHeight: 20,
     textAlign: 'center',
