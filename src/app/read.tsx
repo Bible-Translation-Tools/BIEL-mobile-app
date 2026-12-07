@@ -35,7 +35,7 @@ export default function ReadingScreen() {
     audioOnly: audioOnlyParam,
     openAudio: openAudioParam,
     from: fromParam,
-    jump,
+    reload,
   } = useLocalSearchParams<{
     languageCode: string;
     bookSlug: string;
@@ -45,7 +45,7 @@ export default function ReadingScreen() {
     openAudio?: string;
     from?: string;
     /** Changes on each pick in the chapter selector, so picking the route's own chapter reloads it. */
-    jump?: string;
+    reload?: string;
   }>();
   const router = useRouter();
 
@@ -75,7 +75,7 @@ export default function ReadingScreen() {
     audioOnly ? undefined : languageCode,
     audioOnly ? undefined : bookSlug,
     audioOnly || effectiveChapterNumber == null ? undefined : effectiveChapterNumber,
-    normalizeRouteParam(jump),
+    normalizeRouteParam(reload),
   );
 
   const displayBookName = chapterWindow?.active.bookName ?? bookName ?? bookSlug;
@@ -264,7 +264,11 @@ export default function ReadingScreen() {
     }
     // Reload at the picked chapter. Dropping openAudio stops a resumed playback chapter from
     // overriding the pick.
-    router.setParams({ chapter: String(chapter), openAudio: undefined, jump: String(Date.now()) });
+    router.setParams({
+      chapter: String(chapter),
+      openAudio: undefined,
+      reload: String(Date.now()),
+    });
   };
 
   const showAudioOnly =
