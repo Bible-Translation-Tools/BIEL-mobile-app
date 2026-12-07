@@ -110,10 +110,12 @@ function sameChapters(a: ChapterContent[], b: ChapterContent[]) {
 
 type ReaderState = { available: number[]; window: ChapterWindow };
 
+/** A new `reloadKey` reloads at `initialChapter` even when that chapter number is unchanged. */
 export function useReaderScroll(
   languageCode: string | undefined,
   bookSlug: string | undefined,
   initialChapter: number | undefined,
+  reloadKey?: string,
 ) {
   const { t } = useTranslation('reading');
   const [reader, setReader] = useState<ReaderState | null>(null);
@@ -191,7 +193,7 @@ export function useReaderScroll(
     return () => {
       cancelled = true;
     };
-  }, [languageCode, bookSlug, initialChapter, t]);
+  }, [languageCode, bookSlug, initialChapter, reloadKey, t]);
 
   const chapterWindow = reader?.window ?? null;
   const availableChapters = reader?.available ?? NO_CHAPTERS;

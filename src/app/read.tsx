@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, type LayoutChangeEvent, StyleSheet, View } from 'react-native';
@@ -35,6 +35,7 @@ export default function ReadingScreen() {
     audioOnly: audioOnlyParam,
     openAudio: openAudioParam,
     from: fromParam,
+    jump,
   } = useLocalSearchParams<{
     languageCode: string;
     bookSlug: string;
@@ -43,7 +44,10 @@ export default function ReadingScreen() {
     audioOnly?: string;
     openAudio?: string;
     from?: string;
+    /** Changes on each pick in the chapter selector, so picking the route's own chapter reloads it. */
+    jump?: string;
   }>();
+  const router = useRouter();
 
   const ietfCode = normalizeRouteParam(languageCode) ?? '';
   const resolvedBookSlug = normalizeRouteParam(bookSlug) ?? '';
@@ -71,6 +75,7 @@ export default function ReadingScreen() {
     audioOnly ? undefined : languageCode,
     audioOnly ? undefined : bookSlug,
     audioOnly || effectiveChapterNumber == null ? undefined : effectiveChapterNumber,
+    normalizeRouteParam(jump),
   );
 
   const displayBookName = chapterWindow?.active.bookName ?? bookName ?? bookSlug;
@@ -250,6 +255,18 @@ export default function ReadingScreen() {
     playVerseAtRef.current?.(chapter, verse);
   }, []);
 
+  const selectChapter = (chapter: number) => {
+    if (chapter === activeChapter) return;
+    if (isAudioPanelOpen && playVerseAtRef.current) {
+      // The reader follows the audio, so move the audio and let the text come along.
+      playVerseAtRef.current(chapter, 1);
+      return;
+    }
+    // Reload at the picked chapter. Dropping openAudio stops a resumed playback chapter from
+    // overriding the pick.
+    router.setParams({ chapter: String(chapter), openAudio: undefined, jump: String(Date.now()) });
+  };
+
   const showAudioOnly =
     (audioOnly || audioOnlyFallback) &&
     !!ietfCode &&
@@ -315,6 +332,16 @@ export default function ReadingScreen() {
       <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
         <ReadingToolbar
           chapterTitle={toolbarChapterTitle}
+          chapterSelector={
+            activeChapter != null
+              ? {
+                  bookName: displayBookName,
+                  chapters: availableChapters,
+                  activeChapter,
+                  onSelectChapter: selectChapter,
+                }
+              : undefined
+          }
           downloadContext={
             ietfCode && resolvedBookSlug && Number.isFinite(chapterNumber)
               ? {

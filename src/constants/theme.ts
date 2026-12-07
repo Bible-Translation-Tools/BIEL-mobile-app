@@ -33,6 +33,8 @@ export const Colors = {
     badgeTextForeground: '#00a63d',
     badgeAudioBackground: '#eff6ff',
     badgeAudioForeground: '#0885fe',
+    chapterSelectedBackground: '#eef0ff',
+    chapterSelectedBorder: '#0056d1',
   },
   dark: {
     text: '#eaeaea',
@@ -61,6 +63,8 @@ export const Colors = {
     badgeTextForeground: '#3ddc7a',
     badgeAudioBackground: '#152a45',
     badgeAudioForeground: '#4da8fe',
+    chapterSelectedBackground: '#152a45',
+    chapterSelectedBorder: '#4084e5',
   },
 } as const;
 
@@ -247,12 +251,28 @@ export const ReadingLayout = {
   /** Download icon in the reader headers. */
   toolbarActionIconSize: 28,
   toolbarTrailingGap: 0,
-  toolbarLeadingGap: 0,
   toolbarTitleScrollThreshold: 32,
+  /** Caps the toolbar title's system font scaling so the chapter number still fits beside the icons. */
+  toolbarTitleMaxFontScale: 1.5,
   playButtonSize: 54,
   playButtonBottom: 20,
   /** Bottom padding on the chapter list so the audio panel / FAB does not cover text. */
   scrollBottomInset: 220,
+} as const;
+
+/** The chapter picker sheet opened from the reader toolbar title. */
+export const ChapterSelectorLayout = {
+  topRadius: 16,
+  handleWidth: 78,
+  handleHeight: 8,
+  handleTop: 7,
+  titleTop: 32,
+  padding: 16,
+  maxHeightRatio: 0.6,
+  overlayOpacity: 0.4,
+  /** Dragging the header down past this many points closes the sheet. */
+  dismissDistance: 80,
+  dismissVelocity: 800,
 } as const;
 
 export function getToolbarTopInset(statusBarInset: number): number {
