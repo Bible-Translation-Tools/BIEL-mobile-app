@@ -1,8 +1,16 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { BookLayout, Typography, type ThemeColor } from '@/constants/theme';
+import { getChapterColumns } from '@/domain/chapter-grid';
 import { CHAPTER_CONTENT_LEGEND_ORDER, getChapterContentIndicator } from '@/domain/content-type';
 import { useTheme } from '@/hooks/use-theme';
 import type { ChapterItem } from '@/types/book';
@@ -21,12 +29,14 @@ type ChapterGridProps = {
   chapters: ChapterItem[];
   loading?: boolean;
   onChapterPress?: (chapter: ChapterItem) => void;
+  /** The chapter being read, drawn highlighted. */
+  selectedChapter?: number;
+  /** Reports where the selected chapter's cell sits, as a y offset within the grid. */
+  onSelectedChapterLayout?: (y: number) => void;
 };
 
-function getCellSize(gridWidth: number): number {
-  const columns = BookLayout.chapterColumns;
-  const gap = BookLayout.chapterGap;
-  return (gridWidth - (columns - 1) * gap) / columns;
+function getCellSize(gridWidth: number, columns: number): number {
+  return (gridWidth - (columns - 1) * BookLayout.chapterGap) / columns;
 }
 
 function isChapterAvailable(chapter: ChapterItem): boolean {
@@ -63,13 +73,22 @@ function getChapterAccessibilityLabel(
   return t('accessibility.chapter', { number: chapter.number });
 }
 
-export function ChapterGrid({ chapters, loading = false, onChapterPress }: ChapterGridProps) {
+export function ChapterGrid({
+  chapters,
+  loading = false,
+  onChapterPress,
+  selectedChapter,
+  onSelectedChapterLayout,
+}: ChapterGridProps) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
   const { t } = useTranslation('books');
   const { t: tl } = useTranslation('library');
   const [gridWidth, setGridWidth] = useState(0);
 
-  const cellSize = gridWidth > 0 ? getCellSize(gridWidth) : 0;
+  const maxChapterNumber = Math.max(0, ...chapters.map((chapter) => chapter.number));
+  const columns = getChapterColumns(gridWidth, fontScale, maxChapterNumber);
+  const cellSize = gridWidth > 0 ? getCellSize(gridWidth, columns) : 0;
   const legendIndicators = getPresentContentIndicators(chapters);
 
   if (loading) {
@@ -99,7 +118,8 @@ export function ChapterGrid({ chapters, loading = false, onChapterPress }: Chapt
           ? chapters.map((chapter) => {
               const available = isChapterAvailable(chapter);
               const indicator = available ? getChapterContentIndicator(chapter) : null;
-              const colors = indicator ? CONTENT_TYPE_COLORS[indicator] : null;
+              const selected = chapter.number === selectedChapter;
+              const colors = indicator && !selected ? CONTENT_TYPE_COLORS[indicator] : null;
 
               return (
                 <Pressable
@@ -108,19 +128,30 @@ export function ChapterGrid({ chapters, loading = false, onChapterPress }: Chapt
                     styles.cell,
                     {
                       width: cellSize,
-                      backgroundColor: colors
-                        ? theme[colors.background]
-                        : available
-                          ? theme.backgroundElement
-                          : theme.backgroundSelected,
-                      borderColor: colors ? theme[colors.foreground] : theme.border,
+                      backgroundColor: selected
+                        ? theme.chapterSelectedBackground
+                        : colors
+                          ? theme[colors.background]
+                          : available
+                            ? theme.backgroundElement
+                            : theme.backgroundSelected,
+                      borderColor: selected
+                        ? theme.chapterSelectedBorder
+                        : colors
+                          ? theme[colors.foreground]
+                          : theme.border,
                       opacity: available ? (pressed ? 0.85 : 1) : 1,
                     },
                   ]}
                   onPress={available ? () => onChapterPress?.(chapter) : undefined}
                   disabled={!available}
                   accessibilityRole="button"
-                  accessibilityState={{ disabled: !available }}
+                  accessibilityState={{ disabled: !available, selected }}
+                  onLayout={
+                    selected && onSelectedChapterLayout
+                      ? (event) => onSelectedChapterLayout(event.nativeEvent.layout.y)
+                      : undefined
+                  }
                   accessibilityLabel={getChapterAccessibilityLabel(
                     chapter,
                     available,
@@ -184,16 +215,16 @@ const styles = StyleSheet.create({
   cell: {
     minHeight: BookLayout.chapterCellMinHeight,
     paddingVertical: BookLayout.chapterCellPadding,
-    paddingHorizontal: 4,
+    paddingHorizontal: BookLayout.chapterCellPaddingH,
     borderRadius: BookLayout.chapterCellRadius,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cellLabel: {
-    fontSize: 16,
+    fontSize: BookLayout.chapterLabelSize,
     fontWeight: '500',
-    lineHeight: 20,
+    lineHeight: BookLayout.chapterLabelLineHeight,
     textAlign: 'center',
     flexShrink: 0,
   },
