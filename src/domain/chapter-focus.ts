@@ -28,13 +28,21 @@ export type ReleasePlan =
   | { kind: 'commit'; direction: FocusDirection; offset: number };
 
 export const ChapterFocus = {
-  peekAbove: 72,
+  /** Share of the visible list the previous chapter peeks into above the active chapter's heading. */
+  peekAboveFraction: 0.2,
   /** Share of the visible list the next chapter peeks into, so a chapter's last verse rests mid-screen. */
-  peekBelowFraction: 0.5,
+  peekBelowFraction: 0.3,
   /** How close to a rest edge a drag must start to count as starting from rest. */
   restSlop: 12,
   /** dp/ms. A release faster than this from a rest edge moves to the next chapter. */
   commitVelocity: 0.5,
+  /** dp. A drag from a rest edge pulled this far past it moves to the neighbor on release, at any speed. */
+  commitDistance: 96,
+  /**
+   * ms. A fling heading past an edge keeps its native speed until braking onto the edge would take
+   * this long, then eases onto it, as YouVersion does. The ease starts at the fling's speed.
+   */
+  brakeTime: 180,
   /** Past the midpoint between two rest edges, a drag hands focus to the neighbor. */
   flipHysteresis: 24,
   /** ms. Scroll velocity is measured over this much of the recent scroll: about four frames at 60Hz. */
@@ -43,7 +51,7 @@ export const ChapterFocus = {
 
 function restBand(span: ChapterSpan, viewportHeight: number, hasPrev: boolean, hasNext: boolean) {
   'worklet';
-  const top = hasPrev ? span.top - ChapterFocus.peekAbove : -Infinity;
+  const top = hasPrev ? span.top - viewportHeight * ChapterFocus.peekAboveFraction : -Infinity;
   const bottom = hasNext
     ? Math.max(top, span.top + span.height - viewportHeight * (1 - ChapterFocus.peekBelowFraction))
     : Infinity;
@@ -168,11 +176,14 @@ export function planRelease({
   const startedAt = (edge: number) =>
     dragStartOffset != null && Math.abs(dragStartOffset - edge) <= ChapterFocus.restSlop;
 
+  const pulledPast = (distance: number, speed: number) =>
+    speed > ChapterFocus.commitVelocity || (speed >= 0 && distance >= ChapterFocus.commitDistance);
+
   if (
     next &&
     startedAt(active.bottom) &&
     offset > active.bottom &&
-    velocity > ChapterFocus.commitVelocity
+    pulledPast(offset - active.bottom, velocity)
   ) {
     return { kind: 'commit', direction: 'next', offset: next.top };
   }
@@ -180,7 +191,7 @@ export function planRelease({
     prev &&
     startedAt(active.top) &&
     offset < active.top &&
-    velocity < -ChapterFocus.commitVelocity
+    pulledPast(active.top - offset, -velocity)
   ) {
     return { kind: 'commit', direction: 'prev', offset: prev.bottom };
   }
@@ -189,8 +200,15 @@ export function planRelease({
   const rest = Math.min(Math.max(offset, active.top), active.bottom);
   if (Math.abs(rest - offset) >= 1) return { kind: 'settle', offset: rest };
 
-  const stop = rest + Math.sign(velocity) * getFlingDistance(Math.abs(velocity), platform);
-  if (stop > active.bottom) return { kind: 'settle', offset: active.bottom };
-  if (stop < active.top) return { kind: 'settle', offset: active.top };
+  // An ease-out-cubic over `brakeTime` that starts at `speed` covers speed × brakeTime / 3.
+  const speed = Math.abs(velocity);
+  const brakeDistance = (speed * ChapterFocus.brakeTime) / 3;
+  const stop = rest + Math.sign(velocity) * getFlingDistance(speed, platform);
+  if (stop > active.bottom && active.bottom - rest <= brakeDistance) {
+    return { kind: 'settle', offset: active.bottom };
+  }
+  if (stop < active.top && rest - active.top <= brakeDistance) {
+    return { kind: 'settle', offset: active.top };
+  }
   return { kind: 'momentum' };
 }
