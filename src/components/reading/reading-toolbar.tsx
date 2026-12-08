@@ -13,6 +13,8 @@ import { useLeaveReadingScreen } from '@/hooks/use-leave-reading-screen';
 import { useTheme } from '@/hooks/use-theme';
 
 type ChapterSelector = {
+  languageCode: string;
+  bookSlug: string;
   bookName: string;
   chapters: number[];
   activeChapter: number;
@@ -106,6 +108,8 @@ export function ReadingToolbar({
       {chapterSelector ? (
         <ChapterSelectorSheet
           visible={selectorOpen}
+          languageCode={chapterSelector.languageCode}
+          bookSlug={chapterSelector.bookSlug}
           bookName={chapterSelector.bookName}
           chapters={chapterSelector.chapters}
           activeChapter={chapterSelector.activeChapter}
