@@ -146,7 +146,6 @@ export const DownloadsLibraryBookRow = memo(function DownloadsLibraryBookRow({
     }
 
     await startScriptureDownload();
-    closeDownloadMenu();
   }, [
     cancelScriptureDownload,
     closeDownloadMenu,
@@ -171,7 +170,6 @@ export const DownloadsLibraryBookRow = memo(function DownloadsLibraryBookRow({
     }
 
     await startAudioDownload();
-    closeDownloadMenu();
   }, [
     bookHasAudio,
     cancelAudioDownload,

@@ -174,7 +174,6 @@ export const BookCardRow = memo(function BookCardRow({
     }
 
     await startScriptureDownload();
-    closeDownloadMenu();
   }, [
     cancelScriptureDownload,
     closeDownloadMenu,
@@ -203,7 +202,6 @@ export const BookCardRow = memo(function BookCardRow({
     }
 
     await startAudioDownload();
-    closeDownloadMenu();
   }, [
     cancelAudioDownload,
     closeDownloadMenu,
