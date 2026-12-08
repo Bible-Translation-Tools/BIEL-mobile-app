@@ -1,3 +1,4 @@
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -175,11 +176,15 @@ export function BookList({
     [rows],
   );
 
-  useEffect(() => {
-    if (expandedBook) {
-      loadChapters(expandedBook.slug);
-    }
-  }, [expandedBook, loadChapters]);
+  // Reloads the open book's chapters on returning to this screen, e.g. from the reader after a
+  // download, and when its download status changes, which replaces the book object.
+  useFocusEffect(
+    useCallback(() => {
+      if (expandedBook) {
+        void loadChapters(expandedBook.slug);
+      }
+    }, [expandedBook, loadChapters]),
+  );
 
   const handleRefresh = useCallback(async () => {
     if (!onRefresh) return;

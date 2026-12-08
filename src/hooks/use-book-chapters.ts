@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 
 import { getChaptersForBook } from '@/features/catalog';
+import { withDownloadedContent } from '@/features/library';
 import { getAudioChaptersForBook } from '@/features/playback';
 import { useOnReconnect } from '@/hooks/use-on-reconnect';
 import type { ChapterItem } from '@/types/book';
@@ -18,24 +19,24 @@ export function useBookChapters(languageCode: string, audioOnly: boolean) {
     setErrorSlug(null);
   }, []);
 
+  // The catalog list is cached; what is downloaded is looked up locally on every load, so a reload
+  // picks up new downloads without fetching the catalog again or showing the loading state.
   const loadChapters = useCallback(
     async (bookSlug: string) => {
-      if (Object.hasOwn(cacheRef.current, bookSlug)) {
-        const cached = cacheRef.current[bookSlug];
-        setChaptersByBook((prev) =>
-          prev[bookSlug] === cached ? prev : { ...prev, [bookSlug]: cached },
-        );
-        return;
+      const cached = cacheRef.current[bookSlug];
+      if (!cached) {
+        setLoadingSlug(bookSlug);
+        setErrorSlug(null);
       }
 
-      setLoadingSlug(bookSlug);
-      setErrorSlug(null);
-
       try {
-        const chapters = audioOnly
-          ? await getAudioChaptersForBook(languageCode, bookSlug)
-          : await getChaptersForBook(languageCode, bookSlug);
-        cacheRef.current[bookSlug] = chapters;
+        const catalog =
+          cached ??
+          (audioOnly
+            ? await getAudioChaptersForBook(languageCode, bookSlug)
+            : await getChaptersForBook(languageCode, bookSlug));
+        cacheRef.current[bookSlug] = catalog;
+        const chapters = await withDownloadedContent(languageCode, bookSlug, catalog);
         setChaptersByBook((prev) => ({ ...prev, [bookSlug]: chapters }));
       } catch {
         setErrorSlug(bookSlug);
@@ -47,7 +48,9 @@ export function useBookChapters(languageCode: string, audioOnly: boolean) {
           return next;
         });
       } finally {
-        setLoadingSlug(null);
+        if (!cached) {
+          setLoadingSlug(null);
+        }
       }
     },
     [audioOnly, languageCode],
