@@ -47,10 +47,25 @@ function isChapterAvailable(chapter: ChapterItem): boolean {
   return chapter.available !== false;
 }
 
-function getPresentContentIndicators(chapters: ChapterItem[]): ContentTypeIndicator[] {
+/** The content color a cell shows. Unavailable cells and the selected chapter show none. */
+function getCellColorIndicator(
+  chapter: ChapterItem,
+  selectedChapter: number | undefined,
+): ContentTypeIndicator | null {
+  if (!isChapterAvailable(chapter) || chapter.number === selectedChapter) {
+    return null;
+  }
+  return getChapterContentIndicator(chapter);
+}
+
+/** Legend entries for the colors cells actually show. */
+function getPresentContentIndicators(
+  chapters: ChapterItem[],
+  selectedChapter: number | undefined,
+): ContentTypeIndicator[] {
   const present = new Set<ContentTypeIndicator>();
   for (const chapter of chapters) {
-    const indicator = getChapterContentIndicator(chapter);
+    const indicator = getCellColorIndicator(chapter, selectedChapter);
     if (indicator) present.add(indicator);
   }
   return CHAPTER_CONTENT_LEGEND_ORDER.filter((indicator) => present.has(indicator));
@@ -100,7 +115,7 @@ export function ChapterGrid({
     cellInset: 2 * (CELL_PADDING_HORIZONTAL + CELL_BORDER_WIDTH),
   });
   const cellSize = gridWidth > 0 ? getCellSize(gridWidth, columns) : 0;
-  const legendIndicators = getPresentContentIndicators(chapters);
+  const legendIndicators = getPresentContentIndicators(chapters, selectedChapter);
 
   if (loading) {
     return (
@@ -130,7 +145,8 @@ export function ChapterGrid({
               const available = isChapterAvailable(chapter);
               const indicator = available ? getChapterContentIndicator(chapter) : null;
               const selected = chapter.number === selectedChapter;
-              const colors = indicator && !selected ? CONTENT_TYPE_COLORS[indicator] : null;
+              const colorIndicator = getCellColorIndicator(chapter, selectedChapter);
+              const colors = colorIndicator ? CONTENT_TYPE_COLORS[colorIndicator] : null;
 
               return (
                 <Pressable

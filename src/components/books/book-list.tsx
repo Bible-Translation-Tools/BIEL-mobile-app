@@ -103,10 +103,8 @@ export function BookList({
   // Testaments the user has toggled; untouched groups start expanded.
   const [testamentToggles, setTestamentToggles] = useState<Partial<Record<Testament, boolean>>>({});
   const [expandedBookId, setExpandedBookId] = useState<string | null>(null);
-  const { loadChapters, getChapters, isLoading, clearCache } = useBookChapters(
-    languageCode,
-    audioOnly,
-  );
+  const { loadChapters, refreshDownloadedContent, getChapters, isLoading, clearCache } =
+    useBookChapters(languageCode, audioOnly);
 
   const expandedBook = books.find((book) => book.id === expandedBookId);
   const expandedTestament = expandedBook?.testament;
@@ -257,6 +255,7 @@ export function BookList({
                 : undefined
             }
             onDownloadStatusChange={onDownloadStatusChange}
+            onDownloadStopped={refreshDownloadedContent}
           />
         </View>
       );
@@ -272,6 +271,7 @@ export function BookList({
       loadChapters,
       onChapterPress,
       onDownloadStatusChange,
+      refreshDownloadedContent,
       t,
       theme.background,
     ],
