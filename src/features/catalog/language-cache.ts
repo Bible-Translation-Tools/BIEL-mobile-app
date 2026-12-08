@@ -1,6 +1,11 @@
-import { getBookCatalogCountsByLanguage, getDownloadedBookCountsByLanguage } from '@/db';
+import {
+  getBookCatalogCountsByLanguage,
+  getDownloadedBookCountsByLanguage,
+  listLanguagesWithDownloads,
+} from '@/db';
 import type { DownloadStatus } from '@/types/download';
 import type { LanguageItem } from '@/types/language';
+import { isDeviceOffline } from '@/utils/network';
 
 import { fetchLanguages, loadLanguages } from './languages';
 
@@ -62,9 +67,24 @@ async function snapshotFromNetwork(): Promise<LanguageCatalogSnapshot> {
   };
 }
 
+/** What can be opened without a connection: only the languages with downloads. */
+async function snapshotFromDownloads(error: unknown): Promise<LanguageCatalogSnapshot> {
+  const downloaded = await snapshotFromLocal(await listLanguagesWithDownloads().catch(() => []));
+  return (
+    downloaded ?? {
+      languages: [],
+      error: error instanceof Error ? error.message : LANGUAGE_CATALOG_LOAD_FAILED,
+    }
+  );
+}
+
 async function buildLanguageCatalogSnapshot(
   forceNetwork: boolean,
 ): Promise<LanguageCatalogSnapshot> {
+  if (await isDeviceOffline()) {
+    return snapshotFromDownloads(null);
+  }
+
   let localItems: LanguageItem[] = [];
   try {
     localItems = await loadLanguages();
@@ -87,13 +107,7 @@ async function buildLanguageCatalogSnapshot(
   try {
     return await snapshotFromNetwork();
   } catch (err) {
-    const cached = await snapshotFromLocal(localItems);
-    if (cached) return cached;
-
-    return {
-      languages: [],
-      error: err instanceof Error ? err.message : LANGUAGE_CATALOG_LOAD_FAILED,
-    };
+    return snapshotFromDownloads(err);
   }
 }
 
