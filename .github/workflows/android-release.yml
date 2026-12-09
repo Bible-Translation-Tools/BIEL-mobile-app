@@ -5,8 +5,8 @@ name: Android Release (AAB)
 #
 # Credentials come from 1Password through a service account. The only GitHub
 # secret is OP_SERVICE_ACCOUNT_TOKEN (Settings > Secrets and variables > Actions);
-# the service account needs read access to the vault named in the op:// references
-# below. Edit those references if the vault, item or field names differ.
+# the service account needs read access to the DevOps vault, where the
+# Play-store-upload-key item holds the keystore (base64) and its passwords.
 #
 # Signing is wired in by plugins/withAndroidReleaseSigning.js during prebuild.
 
@@ -93,23 +93,20 @@ jobs:
       - name: Generate Android project
         run: pnpm exec expo prebuild --platform android
 
+      # Same 1Password item and fields as doc-scanner's Android workflow.
       - name: Load signing credentials from 1Password
         uses: 1password/load-secrets-action@v5
         with:
           export-env: true
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          ANDROID_KEYSTORE_PASSWORD: op://biel-ci/android-upload-key/keystore-password
-          ANDROID_KEY_ALIAS: op://biel-ci/android-upload-key/key-alias
-          ANDROID_KEY_PASSWORD: op://biel-ci/android-upload-key/key-password
+          ANDROID_KEYSTORE_BASE64: "op://DevOps/Play-store-upload-key/keystore-base64"
+          ANDROID_KEYSTORE_PASSWORD: "op://DevOps/Play-store-upload-key/keystore-password"
+          ANDROID_KEY_ALIAS: "op://DevOps/Play-store-upload-key/alias-name"
+          ANDROID_KEY_PASSWORD: "op://DevOps/Play-store-upload-key/alias-password"
 
-      - name: Install 1Password CLI
-        uses: 1password/install-cli-action@v4
-
-      - name: Download upload keystore from 1Password
-        env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-        run: op read --out-file "$RUNNER_TEMP/upload.keystore" "op://biel-ci/android-upload-key/upload.keystore"
+      - name: Decode upload keystore
+        run: echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.keystore"
 
       - name: Build release bundle
         working-directory: android
