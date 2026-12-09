@@ -1,3 +1,4 @@
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -102,10 +103,8 @@ export function BookList({
   // Testaments the user has toggled; untouched groups start expanded.
   const [testamentToggles, setTestamentToggles] = useState<Partial<Record<Testament, boolean>>>({});
   const [expandedBookId, setExpandedBookId] = useState<string | null>(null);
-  const { loadChapters, getChapters, isLoading, clearCache } = useBookChapters(
-    languageCode,
-    audioOnly,
-  );
+  const { loadChapters, refreshDownloadedContent, getChapters, isLoading, clearCache } =
+    useBookChapters(languageCode, audioOnly);
 
   const expandedBook = books.find((book) => book.id === expandedBookId);
   const expandedTestament = expandedBook?.testament;
@@ -175,11 +174,15 @@ export function BookList({
     [rows],
   );
 
-  useEffect(() => {
-    if (expandedBook) {
-      loadChapters(expandedBook.slug);
-    }
-  }, [expandedBook, loadChapters]);
+  // Reloads the open book's chapters on returning to this screen, e.g. from the reader after a
+  // download, and when its download status changes, which replaces the book object.
+  useFocusEffect(
+    useCallback(() => {
+      if (expandedBook) {
+        void loadChapters(expandedBook.slug);
+      }
+    }, [expandedBook, loadChapters]),
+  );
 
   const handleRefresh = useCallback(async () => {
     if (!onRefresh) return;
@@ -252,6 +255,7 @@ export function BookList({
                 : undefined
             }
             onDownloadStatusChange={onDownloadStatusChange}
+            onDownloadStopped={refreshDownloadedContent}
           />
         </View>
       );
@@ -267,6 +271,7 @@ export function BookList({
       loadChapters,
       onChapterPress,
       onDownloadStatusChange,
+      refreshDownloadedContent,
       t,
       theme.background,
     ],

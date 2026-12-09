@@ -339,6 +339,8 @@ export default function ReadingScreen() {
           chapterSelector={
             activeChapter != null
               ? {
+                  languageCode: ietfCode,
+                  bookSlug: resolvedBookSlug,
                   bookName: displayBookName,
                   chapters: availableChapters,
                   activeChapter,

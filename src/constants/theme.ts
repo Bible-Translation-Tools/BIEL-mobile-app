@@ -33,8 +33,7 @@ export const Colors = {
     badgeTextForeground: '#00a63d',
     badgeAudioBackground: '#eff6ff',
     badgeAudioForeground: '#0885fe',
-    chapterSelectedBackground: '#eef0ff',
-    chapterSelectedBorder: '#0056d1',
+    chapterSelected: '#0056d1',
   },
   dark: {
     text: '#eaeaea',
@@ -63,8 +62,7 @@ export const Colors = {
     badgeTextForeground: '#3ddc7a',
     badgeAudioBackground: '#152a45',
     badgeAudioForeground: '#4da8fe',
-    chapterSelectedBackground: '#152a45',
-    chapterSelectedBorder: '#4084e5',
+    chapterSelected: '#4084e5',
   },
 } as const;
 

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -36,6 +36,8 @@ type BookCardRowProps = {
   onToggleExpand?: () => void;
   onChapterPress?: (chapter: ChapterItem) => void;
   onDownloadStatusChange?: (change: BookDownloadStatusChange) => void;
+  /** A download for this book stopped, whether it finished, was cancelled or failed. */
+  onDownloadStopped?: (bookSlug: string) => void;
 };
 
 function areBookCardRowPropsEqual(prev: BookCardRowProps, next: BookCardRowProps): boolean {
@@ -52,7 +54,8 @@ function areBookCardRowPropsEqual(prev: BookCardRowProps, next: BookCardRowProps
     prev.chapters === next.chapters &&
     prev.onToggleExpand === next.onToggleExpand &&
     prev.onChapterPress === next.onChapterPress &&
-    prev.onDownloadStatusChange === next.onDownloadStatusChange
+    prev.onDownloadStatusChange === next.onDownloadStatusChange &&
+    prev.onDownloadStopped === next.onDownloadStopped
   );
 }
 
@@ -66,6 +69,7 @@ export const BookCardRow = memo(function BookCardRow({
   onToggleExpand,
   onChapterPress,
   onDownloadStatusChange,
+  onDownloadStopped,
 }: BookCardRowProps) {
   const theme = useTheme();
   const { t } = useTranslation('books');
@@ -135,6 +139,17 @@ export const BookCardRow = memo(function BookCardRow({
     }
   }, [isAudioDownloading, isScriptureDownloading, menuVisible]);
 
+  // A cancelled or failed download can leave some chapters on disk without changing the book's
+  // download status, so the chapter grid is told whenever a download stops.
+  const isAnyDownloadActive = isScriptureDownloading || isAudioDownloading;
+  const wasDownloadingRef = useRef(false);
+  useEffect(() => {
+    if (wasDownloadingRef.current && !isAnyDownloadActive) {
+      onDownloadStopped?.(book.slug);
+    }
+    wasDownloadingRef.current = isAnyDownloadActive;
+  }, [book.slug, isAnyDownloadActive, onDownloadStopped]);
+
   useDownloadErrorAlert(scriptureError, clearScriptureError);
   useDownloadErrorAlert(audioError, clearAudioError);
 
@@ -168,8 +183,6 @@ export const BookCardRow = memo(function BookCardRow({
     isScriptureDownloading,
     startScriptureDownload,
   ]);
-
-  const isAnyDownloadActive = isScriptureDownloading || isAudioDownloading;
 
   const handleDownloadButtonPress = useCallback(() => {
     openDownloadMenu();

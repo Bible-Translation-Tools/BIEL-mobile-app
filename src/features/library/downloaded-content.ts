@@ -68,30 +68,53 @@ export async function loadDownloadedBookSlugsByKind(
   return { scripture, audio };
 }
 
+async function loadDownloadedChapterSets(languageCode: string, bookSlug: string) {
+  const [scripture, audio] = await Promise.all([
+    loadOfflineChapterNumbers(languageCode, bookSlug),
+    loadOfflineAudioChapterNumbers(languageCode, bookSlug),
+  ]);
+  return { text: new Set(scripture), audio: new Set(audio) };
+}
+
+function flagDownloadedContent(
+  chapters: ChapterItem[],
+  downloaded: { text: Set<number>; audio: Set<number> },
+): ChapterItem[] {
+  return chapters.map((chapter) => ({
+    ...chapter,
+    hasText: downloaded.text.has(chapter.number),
+    hasAudio: downloaded.audio.has(chapter.number),
+  }));
+}
+
+/** Marks which chapters have text and audio on the device. Lookup failures leave chapters unmarked. */
+export async function withDownloadedContent(
+  languageCode: string,
+  bookSlug: string,
+  chapters: ChapterItem[],
+): Promise<ChapterItem[]> {
+  try {
+    return flagDownloadedContent(chapters, await loadDownloadedChapterSets(languageCode, bookSlug));
+  } catch {
+    return chapters;
+  }
+}
+
 /** Full book chapter grid for Downloads Library: every chapter, with local text/audio flags. */
 export async function loadDownloadedChaptersForBook(
   languageCode: string,
   bookSlug: string,
 ): Promise<ChapterItem[]> {
-  const [scripture, audio] = await Promise.all([
-    loadOfflineChapterNumbers(languageCode, bookSlug),
-    loadOfflineAudioChapterNumbers(languageCode, bookSlug),
-  ]);
-  const scriptureSet = new Set(scripture);
-  const audioSet = new Set(audio);
-  const localNumbers = new Set([...scripture, ...audio]);
-  const canonicalCount = getCanonicalChapterCount(bookSlug) ?? 0;
-  const maxLocal = localNumbers.size > 0 ? Math.max(...localNumbers) : 0;
-  const total = Math.max(canonicalCount, maxLocal);
+  const downloaded = await loadDownloadedChapterSets(languageCode, bookSlug);
+  const total = Math.max(
+    getCanonicalChapterCount(bookSlug) ?? 0,
+    ...downloaded.text,
+    ...downloaded.audio,
+  );
+  const chapters = Array.from({ length: total }, (_, index) => ({ number: index + 1 }));
 
-  if (total === 0) {
-    return [];
-  }
-
-  return Array.from({ length: total }, (_, index) => {
-    const number = index + 1;
-    const hasText = scriptureSet.has(number);
-    const hasAudio = audioSet.has(number);
-    return { number, available: hasText || hasAudio, hasText, hasAudio };
-  });
+  return flagDownloadedContent(chapters, downloaded).map((chapter) => ({
+    ...chapter,
+    available: chapter.hasText || chapter.hasAudio,
+  }));
 }

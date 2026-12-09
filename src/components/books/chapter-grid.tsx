@@ -47,13 +47,44 @@ function isChapterAvailable(chapter: ChapterItem): boolean {
   return chapter.available !== false;
 }
 
+/** The content color a cell shows. Unavailable cells show none. */
+function getCellColorIndicator(chapter: ChapterItem): ContentTypeIndicator | null {
+  return isChapterAvailable(chapter) ? getChapterContentIndicator(chapter) : null;
+}
+
+/** Legend entries for the colors cells actually show. */
 function getPresentContentIndicators(chapters: ChapterItem[]): ContentTypeIndicator[] {
   const present = new Set<ContentTypeIndicator>();
   for (const chapter of chapters) {
-    const indicator = getChapterContentIndicator(chapter);
+    const indicator = getCellColorIndicator(chapter);
     if (indicator) present.add(indicator);
   }
   return CHAPTER_CONTENT_LEGEND_ORDER.filter((indicator) => present.has(indicator));
+}
+
+type CellColors = { fill: ThemeColor; border: ThemeColor; label: ThemeColor };
+
+/**
+ * A cell's colors. The selected chapter inverts its usual colors: its label color becomes a solid
+ * fill with no visible border, and the label takes the fill color.
+ */
+function getCellColors(
+  available: boolean,
+  indicator: ContentTypeIndicator | null,
+  selected: boolean,
+): CellColors {
+  if (!available) {
+    return { fill: 'backgroundSelected', border: 'border', label: 'textLabel' };
+  }
+  if (indicator) {
+    const { background, foreground } = CONTENT_TYPE_COLORS[indicator];
+    return selected
+      ? { fill: foreground, border: foreground, label: background }
+      : { fill: background, border: foreground, label: foreground };
+  }
+  return selected
+    ? { fill: 'chapterSelected', border: 'chapterSelected', label: 'backgroundElement' }
+    : { fill: 'backgroundElement', border: 'border', label: 'text' };
 }
 
 function getChapterAccessibilityLabel(
@@ -128,9 +159,9 @@ export function ChapterGrid({
         {cellSize > 0
           ? chapters.map((chapter) => {
               const available = isChapterAvailable(chapter);
-              const indicator = available ? getChapterContentIndicator(chapter) : null;
+              const indicator = getCellColorIndicator(chapter);
               const selected = chapter.number === selectedChapter;
-              const colors = indicator && !selected ? CONTENT_TYPE_COLORS[indicator] : null;
+              const colors = getCellColors(available, indicator, selected);
 
               return (
                 <Pressable
@@ -139,18 +170,8 @@ export function ChapterGrid({
                     styles.cell,
                     {
                       width: cellSize,
-                      backgroundColor: selected
-                        ? theme.chapterSelectedBackground
-                        : colors
-                          ? theme[colors.background]
-                          : available
-                            ? theme.backgroundElement
-                            : theme.backgroundSelected,
-                      borderColor: selected
-                        ? theme.chapterSelectedBorder
-                        : colors
-                          ? theme[colors.foreground]
-                          : theme.border,
+                      backgroundColor: theme[colors.fill],
+                      borderColor: theme[colors.border],
                       opacity: available ? (pressed ? 0.85 : 1) : 1,
                     },
                   ]}
@@ -172,13 +193,8 @@ export function ChapterGrid({
                   <Text
                     style={[
                       styles.cellLabel,
-                      {
-                        color: colors
-                          ? theme[colors.foreground]
-                          : available
-                            ? theme.text
-                            : theme.textLabel,
-                      },
+                      selected ? styles.cellLabelSelected : null,
+                      { color: theme[colors.label] },
                     ]}
                     numberOfLines={1}>
                     {chapter.number}
@@ -238,6 +254,9 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     textAlign: 'center',
     flexShrink: 0,
+  },
+  cellLabelSelected: {
+    fontWeight: '700',
   },
   legend: {
     flexDirection: 'row',

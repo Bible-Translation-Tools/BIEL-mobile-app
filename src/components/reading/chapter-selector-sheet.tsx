@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Dimensions,
@@ -28,10 +28,14 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { ChapterGrid } from '@/components/books/chapter-grid';
 import { BookLayout, ChapterSelectorLayout, Typography } from '@/constants/theme';
+import { withDownloadedContent } from '@/features/library';
 import { useTheme } from '@/hooks/use-theme';
+import type { ChapterItem } from '@/types/book';
 
 type ChapterSelectorSheetProps = {
   visible: boolean;
+  languageCode: string;
+  bookSlug: string;
   bookName: string;
   chapters: number[];
   activeChapter: number;
@@ -45,6 +49,8 @@ export function ChapterSelectorSheet({ visible, ...props }: ChapterSelectorSheet
 }
 
 function OpenSheet({
+  languageCode,
+  bookSlug,
   bookName,
   chapters,
   activeChapter,
@@ -62,6 +68,24 @@ function OpenSheet({
     done: false,
   });
   const dragY = useSharedValue(0);
+  // Chapters render plain until the local lookup of what is downloaded resolves.
+  const [flaggedChapters, setFlaggedChapters] = useState<ChapterItem[] | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    void withDownloadedContent(
+      languageCode,
+      bookSlug,
+      chapters.map((number) => ({ number })),
+    ).then((flagged) => {
+      if (current) {
+        setFlaggedChapters(flagged);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [languageCode, bookSlug, chapters]);
 
   const pan = usePanGesture({
     activeOffsetY: 8,
@@ -149,7 +173,7 @@ function OpenSheet({
                 { paddingBottom: ChapterSelectorLayout.padding + insets.bottom },
               ]}>
               <ChapterGrid
-                chapters={chapters.map((number) => ({ number }))}
+                chapters={flaggedChapters ?? chapters.map((number) => ({ number }))}
                 selectedChapter={activeChapter}
                 onChapterPress={(chapter) => onSelectChapter(chapter.number)}
                 onSelectedChapterLayout={(y) => {
