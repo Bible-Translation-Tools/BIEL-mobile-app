@@ -50,8 +50,8 @@ address, it sits on a white screen for minutes and then shows `Failed to connect
 when you run **Android Release (AAB)** from the Actions tab. Download the bundle from the run's artifacts and upload it
 in Play Console.
 
-Signing credentials come from the 1Password item `Play-store-upload-key` in the `DevOps` vault, the same item
-doc-scanner's Android workflow uses. Its fields are `keystore-base64`, `keystore-password`, `alias-name` and
+Signing credentials come from the 1Password item `Google Play Upload BIEL Mobile` in the `Shared-IT-Development`
+vault. Its fields are `keystore-alias` (the keystore file, base64-encoded), `keystore-password`, `alias-name` and
 `alias-password`. The workflow reads them with a 1Password service account, whose token is the only repository secret:
 `OP_SERVICE_ACCOUNT_TOKEN` (**Settings → Secrets and variables → Actions**).
 
