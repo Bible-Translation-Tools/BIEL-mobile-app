@@ -50,20 +50,15 @@ address, it sits on a white screen for minutes and then shows `Failed to connect
 when you run **Android Release (AAB)** from the Actions tab. Download the bundle from the run's artifacts and upload it
 in Play Console.
 
-Add these repository secrets first (**Settings → Secrets and variables → Actions**):
+Signing credentials live in 1Password and are read by a service account:
 
-| Secret                      | Value                                       |
-| --------------------------- | ------------------------------------------- |
-| `ANDROID_KEYSTORE_BASE64`   | The upload keystore file, base64-encoded    |
-| `ANDROID_KEYSTORE_PASSWORD` | Keystore password                           |
-| `ANDROID_KEY_ALIAS`         | Key alias                                   |
-| `ANDROID_KEY_PASSWORD`      | Key password                                |
+1. In 1Password, create a vault `biel-ci` with an item `android-upload-key` holding:
+   - the keystore attached as a file named `upload.keystore`
+   - text fields `keystore-password`, `key-alias` and `key-password`
+2. Create a service account with read access to that vault.
+3. Add its token as the repository secret `OP_SERVICE_ACCOUNT_TOKEN` (**Settings → Secrets and variables → Actions**).
 
-To base64-encode the keystore in PowerShell:
-
-```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("upload.keystore")) | Set-Clipboard
-```
+If you use other vault, item or field names, update the `op://` references in the workflow.
 
 Before each release, bump `expo.version` and `expo.android.versionCode` in `app.json`; Play rejects a `versionCode` it
 has already seen, and a tag build fails if the tag doesn't match `expo.version`.
