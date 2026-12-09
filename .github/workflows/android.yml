@@ -81,9 +81,8 @@ jobs:
           grep -q 'minSdkVersion: 24' /tmp/gradle-properties.txt
           grep -q 'ndkVersion: 27.1.12297006' /tmp/gradle-properties.txt
 
-      # Expo prebuild signs release builds with the debug keystore until you add a
-      # production keystore. To sign with your own key later, add GitHub secrets and
-      # wire them into android/app/build.gradle after prebuild (or commit a signing plugin).
+      # This test APK is debug-signed. Play Store bundles signed with the upload key
+      # come from .github/workflows/android-release.yml.
       - name: Assemble release APK
         working-directory: android
         run: ./gradlew assembleRelease --stacktrace

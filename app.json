@@ -50,6 +50,7 @@
         }
       ],
       "./plugins/withTrackPlayerService",
+      "./plugins/withAndroidReleaseSigning",
       "expo-font",
       "expo-status-bar",
       "./plugins/withPodsDeploymentTarget",

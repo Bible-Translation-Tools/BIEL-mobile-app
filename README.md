@@ -43,3 +43,27 @@ address, it sits on a white screen for minutes and then shows `Failed to connect
 
 - Shake the device → **Reload**, or
 - Press `r` in the Metro terminal
+
+## Release build for Google Play
+
+`.github/workflows/android-release.yml` builds a signed `.aab` when a version tag (for example `1.2.0`) is pushed, or
+when you run **Android Release (AAB)** from the Actions tab. Download the bundle from the run's artifacts and upload it
+in Play Console.
+
+Add these repository secrets first (**Settings → Secrets and variables → Actions**):
+
+| Secret                      | Value                                       |
+| --------------------------- | ------------------------------------------- |
+| `ANDROID_KEYSTORE_BASE64`   | The upload keystore file, base64-encoded    |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password                           |
+| `ANDROID_KEY_ALIAS`         | Key alias                                   |
+| `ANDROID_KEY_PASSWORD`      | Key password                                |
+
+To base64-encode the keystore in PowerShell:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("upload.keystore")) | Set-Clipboard
+```
+
+Before each release, bump `expo.version` and `expo.android.versionCode` in `app.json`; Play rejects a `versionCode` it
+has already seen, and a tag build fails if the tag doesn't match `expo.version`.
