@@ -51,7 +51,7 @@ when you run **Android Release (AAB)** from the Actions tab. Download the bundle
 in Play Console.
 
 Signing credentials come from the 1Password item `Google Play Upload BIEL Mobile` in the `Shared-IT-Development`
-vault. Its fields are `keystore-alias` (the keystore file, base64-encoded), `keystore-password`, `alias-name` and
+vault. Its fields are `keystore-base64` (the keystore file, base64-encoded), `keystore-password`, `alias-name` and
 `alias-password`. The workflow reads them with a 1Password service account, whose token is the only repository secret:
 `OP_SERVICE_ACCOUNT_TOKEN` (**Settings → Secrets and variables → Actions**).
 
