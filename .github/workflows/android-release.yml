@@ -16,6 +16,9 @@ on:
       - "[0-9]+.[0-9]+.[0-9]+"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: android-release-${{ github.ref }}
   cancel-in-progress: false
@@ -33,6 +36,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Check 1Password token is set
         env:
@@ -54,10 +59,13 @@ jobs:
 
       # Read and check the signing credentials first, so a wrong vault, field or
       # password fails in seconds rather than after the build setup.
+      # Secrets go to step outputs, not the job environment, so only the steps
+      # that use them (decode, build, verify) can read them.
       - name: Load signing credentials from 1Password
+        id: op
         uses: 1password/load-secrets-action@v5
         with:
-          export-env: true
+          export-env: false
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           ANDROID_KEYSTORE_BASE64: "op://DevOps/Google Play Upload BIEL Mobile/keystore-base64"
@@ -66,6 +74,10 @@ jobs:
           ANDROID_KEY_PASSWORD: "op://DevOps/Google Play Upload BIEL Mobile/alias-password"
 
       - name: Decode upload keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ steps.op.outputs.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ steps.op.outputs.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ steps.op.outputs.ANDROID_KEY_ALIAS }}
         run: |
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.keystore"
           if ! keytool -list -keystore "$RUNNER_TEMP/upload.keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null; then
@@ -118,17 +130,24 @@ jobs:
         working-directory: android
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/upload.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ steps.op.outputs.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ steps.op.outputs.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ steps.op.outputs.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew bundleRelease --stacktrace
 
       - name: Verify bundle is signed with the upload key
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ steps.op.outputs.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ steps.op.outputs.ANDROID_KEY_ALIAS }}
         run: |
           aab=android/app/build/outputs/bundle/release/app-release.aab
-          signer=$(keytool -printcert -jarfile "$aab")
-          echo "$signer"
-          if echo "$signer" | grep -q "CN=Android Debug"; then
-            echo "::error::Bundle is signed with the debug key"
+          keytool -printcert -jarfile "$aab"
+          expected=$(keytool -list -v -keystore "$RUNNER_TEMP/upload.keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk '/SHA256:/{print $2; exit}')
+          actual=$(keytool -printcert -jarfile "$aab" | awk '/SHA256:/{print $2; exit}')
+          if [ -z "$actual" ] || [ "$actual" != "$expected" ]; then
+            echo "::error::Bundle is not signed with the upload key (expected SHA-256 $expected, got ${actual:-none})"
             exit 1
           fi
 
