@@ -5,7 +5,7 @@ name: Android Release (AAB)
 #
 # Credentials come from 1Password through a service account. The only GitHub
 # secret is OP_SERVICE_ACCOUNT_TOKEN (Settings > Secrets and variables > Actions);
-# the service account needs read access to the Shared-IT-Development vault, where
+# the service account needs read access to the DevOps vault, where
 # the "Google Play Upload BIEL Mobile" item holds the keystore (base64) and its passwords.
 #
 # Signing is wired in by plugins/withAndroidReleaseSigning.js during prebuild.
@@ -101,10 +101,10 @@ jobs:
           export-env: true
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          ANDROID_KEYSTORE_BASE64: "op://Shared-IT-Development/Google Play Upload BIEL Mobile/keystore-base64"
-          ANDROID_KEYSTORE_PASSWORD: "op://Shared-IT-Development/Google Play Upload BIEL Mobile/keystore-password"
-          ANDROID_KEY_ALIAS: "op://Shared-IT-Development/Google Play Upload BIEL Mobile/alias-name"
-          ANDROID_KEY_PASSWORD: "op://Shared-IT-Development/Google Play Upload BIEL Mobile/alias-password"
+          ANDROID_KEYSTORE_BASE64: "op://DevOps/Google Play Upload BIEL Mobile/keystore-base64"
+          ANDROID_KEYSTORE_PASSWORD: "op://DevOps/Google Play Upload BIEL Mobile/keystore-password"
+          ANDROID_KEY_ALIAS: "op://DevOps/Google Play Upload BIEL Mobile/alias-name"
+          ANDROID_KEY_PASSWORD: "op://DevOps/Google Play Upload BIEL Mobile/alias-password"
 
       - name: Decode upload keystore
         run: |
