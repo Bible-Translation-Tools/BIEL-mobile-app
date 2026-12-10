@@ -1,24 +1,5 @@
 name: Android Release
 
-# Builds a Play Store-ready app bundle (AAB) and an installable APK, both signed
-# with the upload key. Runs when a version tag like 1.2.0 is pushed, or by hand
-# from the Actions tab. On a tag it also publishes a GitHub release with both files.
-#
-# Secret handling:
-# - The only GitHub secret is OP_SERVICE_ACCOUNT_TOKEN, stored in the "release"
-#   environment so only runs that pass its protection rules can read it.
-# - The 1Password service account reads the "Google Play Upload BIEL Mobile" item
-#   in the DevOps vault. Values stay in step outputs, passed only to the steps that
-#   check and sign; they are never exported to the job environment.
-# - Gradle builds an unsigned bundle (plugins/withUnsignedReleaseBuild.js), so the
-#   build and its dependencies never see the keystore or passwords.
-# - scripts/sign-android-release.sh does the keystore work: the keystore exists only
-#   in a private temp folder while it runs, passwords reach keytool, jarsigner and
-#   apksigner through environment variables, and it checks each file's signer.
-# - Third-party actions are pinned to commit SHAs.
-# - Only the github-release job can write to the repository, and it has no access
-#   to the 1Password token or keystore.
-
 on:
   push:
     tags:
