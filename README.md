@@ -46,9 +46,17 @@ address, it sits on a white screen for minutes and then shows `Failed to connect
 
 ## Release build for Google Play
 
-`.github/workflows/android-release.yml` builds a signed `.aab` when a version tag (for example `1.2.0`) is pushed, or
-when you run **Android Release (AAB)** from the Actions tab. Download the bundle from the run's artifacts and upload it
-in Play Console.
+`.github/workflows/android-release.yml` builds a signed `.aab` (for Play Console) and a signed `.apk` (for direct
+install) when a version tag like `1.2.0` is pushed, or when you run **Android Release** from the Actions tab.
+
+To release, bump `expo.version` and `expo.android.versionCode` in `app.json`, merge to `main`, then tag that commit:
+
+```powershell
+git tag 1.2.0; git push origin 1.2.0
+```
+
+A tag run publishes a GitHub release named `BIEL 1.2.0` with both files attached and generated notes. Manual runs only
+keep the files with the run's downloads. Upload the `.aab` to Play Console yourself.
 
 Signing credentials come from the 1Password item `Google Play Upload BIEL Mobile` in the `DevOps` vault. Its fields are
 `keystore-base64` (the keystore file, base64-encoded), `keystore-password`, `alias-name` and `alias-password`. The
@@ -63,5 +71,4 @@ Repository setup (**Settings → Environments**):
 3. Under **Deployment branches and tags**, allow only `main` and tags matching `[0-9]*.[0-9]*.[0-9]*`.
 4. Optionally add required reviewers, so each release run waits for approval before it can read the token.
 
-Before each release, bump `expo.version` and `expo.android.versionCode` in `app.json`; Play rejects a `versionCode` it
-has already seen, and a tag build fails if the tag doesn't match `expo.version`.
+Play rejects a `versionCode` it has already seen, and a tag build fails if the tag doesn't match `expo.version`.

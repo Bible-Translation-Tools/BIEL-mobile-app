@@ -1,7 +1,8 @@
-name: Android Release (AAB)
+name: Android Release
 
-# Builds a Play Store-ready app bundle signed with the upload key.
-# Runs when a version tag like 1.2.0 is pushed, or by hand from the Actions tab.
+# Builds a Play Store-ready app bundle (AAB) and an installable APK, both signed
+# with the upload key. Runs when a version tag like 1.2.0 is pushed, or by hand
+# from the Actions tab. On a tag it also publishes a GitHub release with both files.
 #
 # Secret handling:
 # - The only GitHub secret is OP_SERVICE_ACCOUNT_TOKEN, stored in the "release"
@@ -14,6 +15,8 @@ name: Android Release (AAB)
 # - The keystore exists on disk only inside the check and sign steps, and passwords
 #   reach keytool/jarsigner through environment variables, not command-line arguments.
 # - Third-party actions are pinned to commit SHAs.
+# - Only the github-release job can write to the repository, and it has no access
+#   to the 1Password token or keystore.
 
 on:
   push:
@@ -133,15 +136,15 @@ jobs:
       - name: Generate Android project
         run: pnpm exec expo prebuild --platform android
 
-      - name: Build unsigned release bundle
+      - name: Build unsigned release bundle and APK
         working-directory: android
         env:
           ANDROID_UNSIGNED_RELEASE: "true"
         run: |
           chmod +x gradlew
-          ./gradlew bundleRelease --stacktrace
+          ./gradlew bundleRelease assembleRelease --stacktrace
 
-      - name: Sign and verify bundle with the upload key
+      - name: Sign and verify bundle and APK with the upload key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ steps.op.outputs.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ steps.op.outputs.ANDROID_KEYSTORE_PASSWORD }}
@@ -150,8 +153,16 @@ jobs:
         run: |
           umask 077
           aab=android/app/build/outputs/bundle/release/app-release.aab
+          unsigned_apk=$(find android/app/build/outputs/apk/release -name '*.apk' | head -1)
+          apk=android/app/build/outputs/apk/release/app-release-signed.apk
+          build_tools="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/37.0.0"
           keystore="$RUNNER_TEMP/upload.keystore"
-          trap 'rm -f "$keystore"' EXIT
+          trap 'rm -f "$keystore" "$RUNNER_TEMP/aligned.apk"' EXIT
+
+          if [ -z "$unsigned_apk" ]; then
+            echo "::error::Gradle produced no release APK"
+            exit 1
+          fi
 
           if keytool -printcert -jarfile "$aab" | grep -q "SHA256:"; then
             echo "::error::Gradle produced a signed bundle; expected an unsigned one"
@@ -173,19 +184,61 @@ jobs:
             echo "::error::jarsigner could not verify the bundle"
             exit 1
           }
-          echo "Signed with upload key SHA-256 $actual"
+          echo "Bundle signed with upload key SHA-256 $actual"
 
-      - name: Package bundle
+          # APK: zipalign, then apksigner (v2+ signature schemes), then compare the signer.
+          "$build_tools/zipalign" -p -f 4 "$unsigned_apk" "$RUNNER_TEMP/aligned.apk"
+          "$build_tools/apksigner" sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "$apk" "$RUNNER_TEMP/aligned.apk"
+          expected_hex=$(echo "$expected" | tr -d ':' | tr 'A-F' 'a-f')
+          actual_hex=$("$build_tools/apksigner" verify --print-certs "$apk" \
+            | awk '/certificate SHA-256 digest:/{print $NF; exit}')
+          if [ -z "$actual_hex" ] || [ "$actual_hex" != "$expected_hex" ]; then
+            echo "::error::APK is not signed with the upload key (expected $expected_hex, got ${actual_hex:-none})"
+            exit 1
+          fi
+          echo "APK signed with upload key SHA-256 $actual_hex"
+
+      - name: Package bundle and APK
         run: |
           version=$(node -p "require('./app.json').expo.version")
           code=$(node -p "require('./app.json').expo.android.versionCode")
           mkdir -p release
-          cp android/app/build/outputs/bundle/release/app-release.aab \
-            "release/biel-${version}-${code}.aab"
+          cp android/app/build/outputs/bundle/release/app-release.aab "release/biel-${version}-${code}.aab"
+          cp android/app/build/outputs/apk/release/app-release-signed.apk "release/biel-${version}-${code}.apk"
 
-      - name: Upload bundle artifact
+      - name: Upload bundle and APK artifact
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
-          name: biel-android-aab-${{ github.run_number }}
-          path: release/*.aab
+          name: biel-android-release-${{ github.run_number }}
+          path: |
+            release/*.aab
+            release/*.apk
           if-no-files-found: error
+
+  github-release:
+    needs: bundle
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download bundle and APK
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: biel-android-release-${{ github.run_number }}
+          path: release
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --title "BIEL $TAG" --generate-notes
+          fi
