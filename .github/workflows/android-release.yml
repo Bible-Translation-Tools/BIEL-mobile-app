@@ -14,8 +14,6 @@ on:
   push:
     tags:
       - "[0-9]+.[0-9]+.[0-9]+"
-    branches:
-      - ci/android-release-aab # temporary: remove before merging
   workflow_dispatch:
 
 concurrency:
@@ -51,6 +49,27 @@ jobs:
           version=$(node -p "require('./app.json').expo.version")
           if [ "$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match app.json version $version"
+            exit 1
+          fi
+
+      # Read and check the signing credentials first, so a wrong vault, field or
+      # password fails in seconds rather than after the build setup.
+      - name: Load signing credentials from 1Password
+        uses: 1password/load-secrets-action@v5
+        with:
+          export-env: true
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          ANDROID_KEYSTORE_BASE64: "op://DevOps/Google Play Upload BIEL Mobile/keystore-base64"
+          ANDROID_KEYSTORE_PASSWORD: "op://DevOps/Google Play Upload BIEL Mobile/keystore-password"
+          ANDROID_KEY_ALIAS: "op://DevOps/Google Play Upload BIEL Mobile/alias-name"
+          ANDROID_KEY_PASSWORD: "op://DevOps/Google Play Upload BIEL Mobile/alias-password"
+
+      - name: Decode upload keystore
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.keystore"
+          if ! keytool -list -keystore "$RUNNER_TEMP/upload.keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null; then
+            echo "::error::Could not open the keystore from 1Password: check the keystore-base64 field, and the password and alias fields"
             exit 1
           fi
 
@@ -94,25 +113,6 @@ jobs:
 
       - name: Generate Android project
         run: pnpm exec expo prebuild --platform android
-
-      - name: Load signing credentials from 1Password
-        uses: 1password/load-secrets-action@v5
-        with:
-          export-env: true
-        env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          ANDROID_KEYSTORE_BASE64: "op://DevOps/Google Play Upload BIEL Mobile/keystore-base64"
-          ANDROID_KEYSTORE_PASSWORD: "op://DevOps/Google Play Upload BIEL Mobile/keystore-password"
-          ANDROID_KEY_ALIAS: "op://DevOps/Google Play Upload BIEL Mobile/alias-name"
-          ANDROID_KEY_PASSWORD: "op://DevOps/Google Play Upload BIEL Mobile/alias-password"
-
-      - name: Decode upload keystore
-        run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.keystore"
-          if ! keytool -list -keystore "$RUNNER_TEMP/upload.keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null; then
-            echo "::error::Could not open the keystore from 1Password: check the keystore-base64 field, and the password and alias fields"
-            exit 1
-          fi
 
       - name: Build release bundle
         working-directory: android
