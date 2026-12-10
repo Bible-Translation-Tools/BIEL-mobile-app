@@ -3,12 +3,17 @@ name: Android Release (AAB)
 # Builds a Play Store-ready app bundle signed with the upload key.
 # Runs when a version tag like 1.2.0 is pushed, or by hand from the Actions tab.
 #
-# Credentials come from 1Password through a service account. The only GitHub
-# secret is OP_SERVICE_ACCOUNT_TOKEN (Settings > Secrets and variables > Actions);
-# the service account needs read access to the DevOps vault, where
-# the "Google Play Upload BIEL Mobile" item holds the keystore (base64) and its passwords.
-#
-# Signing is wired in by plugins/withAndroidReleaseSigning.js during prebuild.
+# Secret handling:
+# - The only GitHub secret is OP_SERVICE_ACCOUNT_TOKEN, stored in the "release"
+#   environment so only runs that pass its protection rules can read it.
+# - The 1Password service account reads the "Google Play Upload BIEL Mobile" item
+#   in the DevOps vault. Values stay in step outputs, passed only to the steps that
+#   check and sign; they are never exported to the job environment.
+# - Gradle builds an unsigned bundle (plugins/withUnsignedReleaseBuild.js), so the
+#   build and its dependencies never see the keystore or passwords.
+# - The keystore exists on disk only inside the check and sign steps, and passwords
+#   reach keytool/jarsigner through environment variables, not command-line arguments.
+# - Third-party actions are pinned to commit SHAs.
 
 on:
   push:
@@ -26,6 +31,7 @@ concurrency:
 jobs:
   bundle:
     runs-on: ubuntu-latest
+    environment: release
 
     env:
       CI: true
@@ -35,7 +41,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
 
@@ -44,7 +50,7 @@ jobs:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
         run: |
           if [ -z "$OP_SERVICE_ACCOUNT_TOKEN" ]; then
-            echo "::error::Missing repository secret OP_SERVICE_ACCOUNT_TOKEN"
+            echo "::error::Missing secret OP_SERVICE_ACCOUNT_TOKEN in the release environment"
             exit 1
           fi
 
@@ -57,13 +63,9 @@ jobs:
             exit 1
           fi
 
-      # Read and check the signing credentials first, so a wrong vault, field or
-      # password fails in seconds rather than after the build setup.
-      # Secrets go to step outputs, not the job environment, so only the steps
-      # that use them (decode, build, verify) can read them.
       - name: Load signing credentials from 1Password
         id: op
-        uses: 1password/load-secrets-action@v5
+        uses: 1password/load-secrets-action@55bb48c218ea7595f76ba4566718d9d09d9ab9c8 # v5.0.2
         with:
           export-env: false
         env:
@@ -73,35 +75,40 @@ jobs:
           ANDROID_KEY_ALIAS: "op://DevOps/Google Play Upload BIEL Mobile/alias-name"
           ANDROID_KEY_PASSWORD: "op://DevOps/Google Play Upload BIEL Mobile/alias-password"
 
-      - name: Decode upload keystore
+      # Fail in seconds, before the build setup, if a vault, field or password is wrong.
+      - name: Check upload keystore opens
         env:
           ANDROID_KEYSTORE_BASE64: ${{ steps.op.outputs.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ steps.op.outputs.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ steps.op.outputs.ANDROID_KEY_ALIAS }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.keystore"
-          if ! keytool -list -keystore "$RUNNER_TEMP/upload.keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null; then
-            echo "::error::Could not open the keystore from 1Password: check the keystore-base64 field, and the password and alias fields"
+          umask 077
+          keystore="$RUNNER_TEMP/check.keystore"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          if ! keytool -list -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD \
+            -alias "$ANDROID_KEY_ALIAS" > /dev/null; then
+            echo "::error::Could not open the keystore from 1Password: check the keystore-base64, keystore-password and alias-name fields"
             exit 1
           fi
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
 
       - name: Setup Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
           cache: pnpm
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           # Keep in sync with .github/workflows/android.yml
           packages: >-
@@ -111,7 +118,7 @@ jobs:
             ndk;27.1.12297006
 
       - name: Cache Gradle
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -126,30 +133,47 @@ jobs:
       - name: Generate Android project
         run: pnpm exec expo prebuild --platform android
 
-      - name: Build release bundle
+      - name: Build unsigned release bundle
         working-directory: android
         env:
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/upload.keystore
-          ANDROID_KEYSTORE_PASSWORD: ${{ steps.op.outputs.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ steps.op.outputs.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ steps.op.outputs.ANDROID_KEY_PASSWORD }}
+          ANDROID_UNSIGNED_RELEASE: "true"
         run: |
           chmod +x gradlew
           ./gradlew bundleRelease --stacktrace
 
-      - name: Verify bundle is signed with the upload key
+      - name: Sign and verify bundle with the upload key
         env:
+          ANDROID_KEYSTORE_BASE64: ${{ steps.op.outputs.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ steps.op.outputs.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ steps.op.outputs.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ steps.op.outputs.ANDROID_KEY_PASSWORD }}
         run: |
+          umask 077
           aab=android/app/build/outputs/bundle/release/app-release.aab
-          keytool -printcert -jarfile "$aab"
-          expected=$(keytool -list -v -keystore "$RUNNER_TEMP/upload.keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk '/SHA256:/{print $2; exit}')
+          keystore="$RUNNER_TEMP/upload.keystore"
+          trap 'rm -f "$keystore"' EXIT
+
+          if keytool -printcert -jarfile "$aab" | grep -q "SHA256:"; then
+            echo "::error::Gradle produced a signed bundle; expected an unsigned one"
+            exit 1
+          fi
+
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          jarsigner -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD \
+            -keypass:env ANDROID_KEY_PASSWORD "$aab" "$ANDROID_KEY_ALIAS"
+
+          expected=$(keytool -list -v -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD \
+            -alias "$ANDROID_KEY_ALIAS" | awk '/SHA256:/{print $2; exit}')
           actual=$(keytool -printcert -jarfile "$aab" | awk '/SHA256:/{print $2; exit}')
           if [ -z "$actual" ] || [ "$actual" != "$expected" ]; then
             echo "::error::Bundle is not signed with the upload key (expected SHA-256 $expected, got ${actual:-none})"
             exit 1
           fi
+          jarsigner -verify "$aab" | grep -q "jar verified." || {
+            echo "::error::jarsigner could not verify the bundle"
+            exit 1
+          }
+          echo "Signed with upload key SHA-256 $actual"
 
       - name: Package bundle
         run: |
@@ -160,12 +184,8 @@ jobs:
             "release/biel-${version}-${code}.aab"
 
       - name: Upload bundle artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: biel-android-aab-${{ github.run_number }}
           path: release/*.aab
           if-no-files-found: error
-
-      - name: Remove keystore
-        if: always()
-        run: rm -f "$RUNNER_TEMP/upload.keystore"

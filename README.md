@@ -50,10 +50,18 @@ address, it sits on a white screen for minutes and then shows `Failed to connect
 when you run **Android Release (AAB)** from the Actions tab. Download the bundle from the run's artifacts and upload it
 in Play Console.
 
-Signing credentials come from the 1Password item `Google Play Upload BIEL Mobile` in the `DevOps`
-vault. Its fields are `keystore-base64` (the keystore file, base64-encoded), `keystore-password`, `alias-name` and
-`alias-password`. The workflow reads them with a 1Password service account, whose token is the only repository secret:
-`OP_SERVICE_ACCOUNT_TOKEN` (**Settings → Secrets and variables → Actions**).
+Signing credentials come from the 1Password item `Google Play Upload BIEL Mobile` in the `DevOps` vault. Its fields are
+`keystore-base64` (the keystore file, base64-encoded), `keystore-password`, `alias-name` and `alias-password`. The
+workflow reads them with a 1Password service account. Gradle builds the bundle unsigned, and a separate step signs it
+with `jarsigner`, so the build and its dependencies never see the keystore.
+
+Repository setup (**Settings → Environments**):
+
+1. Create an environment named `release`.
+2. Add the secret `OP_SERVICE_ACCOUNT_TOKEN` to that environment, and delete the repository-level copy so only this
+   environment can read it.
+3. Under **Deployment branches and tags**, allow only `main` and tags matching `[0-9]*.[0-9]*.[0-9]*`.
+4. Optionally add required reviewers, so each release run waits for approval before it can read the token.
 
 Before each release, bump `expo.version` and `expo.android.versionCode` in `app.json`; Play rejects a `versionCode` it
 has already seen, and a tag build fails if the tag doesn't match `expo.version`.
