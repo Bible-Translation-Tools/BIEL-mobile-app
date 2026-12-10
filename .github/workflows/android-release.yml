@@ -12,8 +12,9 @@ name: Android Release
 #   check and sign; they are never exported to the job environment.
 # - Gradle builds an unsigned bundle (plugins/withUnsignedReleaseBuild.js), so the
 #   build and its dependencies never see the keystore or passwords.
-# - The keystore exists on disk only inside the check and sign steps, and passwords
-#   reach keytool/jarsigner through environment variables, not command-line arguments.
+# - scripts/sign-android-release.sh does the keystore work: the keystore exists only
+#   in a private temp folder while it runs, passwords reach keytool, jarsigner and
+#   apksigner through environment variables, and it checks each file's signer.
 # - Third-party actions are pinned to commit SHAs.
 # - Only the github-release job can write to the repository, and it has no access
 #   to the 1Password token or keystore.
@@ -41,6 +42,7 @@ jobs:
       NODE_ENV: production
       GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=512m
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+      ANDROID_BUILD_TOOLS_VERSION: 37.0.0
 
     steps:
       - name: Checkout
@@ -84,16 +86,7 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ steps.op.outputs.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ steps.op.outputs.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ steps.op.outputs.ANDROID_KEY_ALIAS }}
-        run: |
-          umask 077
-          keystore="$RUNNER_TEMP/check.keystore"
-          trap 'rm -f "$keystore"' EXIT
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
-          if ! keytool -list -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD \
-            -alias "$ANDROID_KEY_ALIAS" > /dev/null; then
-            echo "::error::Could not open the keystore from 1Password: check the keystore-base64, keystore-password and alias-name fields"
-            exit 1
-          fi
+        run: scripts/sign-android-release.sh check
 
       - name: Setup pnpm
         uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -117,7 +110,7 @@ jobs:
           packages: >-
             platform-tools
             platforms;android-37.0
-            build-tools;37.0.0
+            build-tools;${{ env.ANDROID_BUILD_TOOLS_VERSION }}
             ndk;27.1.12297006
 
       - name: Cache Gradle
@@ -144,69 +137,21 @@ jobs:
           chmod +x gradlew
           ./gradlew bundleRelease assembleRelease --stacktrace
 
-      - name: Sign and verify bundle and APK with the upload key
+      - name: Sign bundle and APK with the upload key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ steps.op.outputs.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ steps.op.outputs.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ steps.op.outputs.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ steps.op.outputs.ANDROID_KEY_PASSWORD }}
         run: |
-          umask 077
-          aab=android/app/build/outputs/bundle/release/app-release.aab
-          unsigned_apk=$(find android/app/build/outputs/apk/release -name '*.apk' | head -1)
-          apk=android/app/build/outputs/apk/release/app-release-signed.apk
-          build_tools="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/37.0.0"
-          keystore="$RUNNER_TEMP/upload.keystore"
-          trap 'rm -f "$keystore" "$RUNNER_TEMP/aligned.apk"' EXIT
-
-          if [ -z "$unsigned_apk" ]; then
-            echo "::error::Gradle produced no release APK"
-            exit 1
-          fi
-
-          if keytool -printcert -jarfile "$aab" | grep -q "SHA256:"; then
-            echo "::error::Gradle produced a signed bundle; expected an unsigned one"
-            exit 1
-          fi
-
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
-          jarsigner -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD \
-            -keypass:env ANDROID_KEY_PASSWORD "$aab" "$ANDROID_KEY_ALIAS"
-
-          expected=$(keytool -list -v -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD \
-            -alias "$ANDROID_KEY_ALIAS" | awk '/SHA256:/{print $2; exit}')
-          actual=$(keytool -printcert -jarfile "$aab" | awk '/SHA256:/{print $2; exit}')
-          if [ -z "$actual" ] || [ "$actual" != "$expected" ]; then
-            echo "::error::Bundle is not signed with the upload key (expected SHA-256 $expected, got ${actual:-none})"
-            exit 1
-          fi
-          jarsigner -verify "$aab" | grep -q "jar verified." || {
-            echo "::error::jarsigner could not verify the bundle"
-            exit 1
-          }
-          echo "Bundle signed with upload key SHA-256 $actual"
-
-          # APK: zipalign, then apksigner (v2+ signature schemes), then compare the signer.
-          "$build_tools/zipalign" -p -f 4 "$unsigned_apk" "$RUNNER_TEMP/aligned.apk"
-          "$build_tools/apksigner" sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
-            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
-            --out "$apk" "$RUNNER_TEMP/aligned.apk"
-          expected_hex=$(echo "$expected" | tr -d ':' | tr 'A-F' 'a-f')
-          actual_hex=$("$build_tools/apksigner" verify --print-certs "$apk" \
-            | awk '/certificate SHA-256 digest:/{print $NF; exit}')
-          if [ -z "$actual_hex" ] || [ "$actual_hex" != "$expected_hex" ]; then
-            echo "::error::APK is not signed with the upload key (expected $expected_hex, got ${actual_hex:-none})"
-            exit 1
-          fi
-          echo "APK signed with upload key SHA-256 $actual_hex"
-
-      - name: Package bundle and APK
-        run: |
+          export ANDROID_BUILD_TOOLS="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/$ANDROID_BUILD_TOOLS_VERSION"
           version=$(node -p "require('./app.json').expo.version")
           code=$(node -p "require('./app.json').expo.android.versionCode")
           mkdir -p release
-          cp android/app/build/outputs/bundle/release/app-release.aab "release/biel-${version}-${code}.aab"
-          cp android/app/build/outputs/apk/release/app-release-signed.apk "release/biel-${version}-${code}.apk"
+          scripts/sign-android-release.sh sign \
+            android/app/build/outputs/bundle/release/app-release.aab \
+            android/app/build/outputs/apk/release/app-release-unsigned.apk \
+            "release/biel-${version}-${code}"
 
       - name: Upload bundle and APK artifact
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0

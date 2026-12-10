@@ -60,8 +60,9 @@ keep the files with the run's downloads. Upload the `.aab` to Play Console yours
 
 Signing credentials come from the 1Password item `Google Play Upload BIEL Mobile` in the `DevOps` vault. Its fields are
 `keystore-base64` (the keystore file, base64-encoded), `keystore-password`, `alias-name` and `alias-password`. The
-workflow reads them with a 1Password service account. Gradle builds the bundle unsigned, and a separate step signs it
-with `jarsigner`, so the build and its dependencies never see the keystore.
+workflow reads them with a 1Password service account. Gradle builds the bundle and APK unsigned, then
+`scripts/sign-android-release.sh` signs both and checks each one is signed by the upload key, so the build and its
+dependencies never see the keystore.
 
 Repository setup (**Settings → Environments**):
 
