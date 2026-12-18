@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listAudioChaptersForBook, upsertAudioBookWithChapters } from '@/db';
 import type { AudioChapterRecord } from '@/db';
 import { DOWNLOAD_COMPLETED } from '@/domain/downloads';
-import { downloadBookAudio } from '@/features/downloads/offline-audio';
+import { downloadBookAudio, downloadChapterAudio } from '@/features/downloads/offline-audio';
 
 /** Fake disk: file uri → byte size. */
 const disk = new Map<string, number>();
@@ -46,7 +46,10 @@ vi.mock('@/api/content-fetch', () => ({
 }));
 
 vi.mock('@/api/catalog', () => ({
-  catalogApi: { getBookAudioFiles: vi.fn(async () => []) },
+  catalogApi: {
+    getBookAudioFiles: vi.fn(async () => []),
+    getChapterAudioFiles: vi.fn(async () => []),
+  },
 }));
 
 vi.mock('@/domain/audio-manifest', () => ({
@@ -61,7 +64,10 @@ vi.mock('@/domain/audio-manifest', () => ({
     })),
   }),
   parseLanguageAudioManifests: vi.fn(),
-  pickChapterAudioFiles: vi.fn(),
+  pickChapterAudioFiles: () => ({
+    mp3Url: 'https://example.test/3.mp3',
+    cueUrl: 'https://example.test/3.cue',
+  }),
 }));
 
 vi.mock('@/db', () => ({
@@ -135,5 +141,25 @@ describe('downloadBookAudio after a killed download', () => {
     ]);
     expect(saved?.byteSize).toBe(1000 + 1050 + 200);
     expect(saved?.isComplete).toBe(true);
+  });
+});
+
+describe('downloadChapterAudio after a killed book download', () => {
+  beforeEach(() => {
+    disk.clear();
+    vi.clearAllMocks();
+  });
+
+  it('records the chapters left on disk with the one it fetches', async () => {
+    for (const chapter of [1, 2]) {
+      disk.set(`DEU/${chapter}.mp3`, 1000);
+      disk.set(`DEU/${chapter}.cue`, 50);
+    }
+
+    await expect(downloadChapterAudio('en', 'DEU', 3)).resolves.toBe(DOWNLOAD_COMPLETED);
+
+    const saved = lastSavedBook();
+    expect(saved?.chapters.map((chapter) => chapter.chapterNumber)).toEqual([1, 2, 3]);
+    expect(saved?.byteSize).toBe(2 * 1050 + 200);
   });
 });
