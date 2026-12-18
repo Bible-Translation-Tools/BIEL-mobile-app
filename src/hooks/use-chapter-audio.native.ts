@@ -1,3 +1,4 @@
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { resolveCurrentVerse } from '@/domain/verse-navigation';
@@ -78,40 +79,44 @@ export function useChapterAudio({
     return () => clearTimeout(timer);
   }, [didJustFinish]);
 
-  useEffect(() => {
-    if (!enabled || !languageCode || !bookSlug || chapter == null) {
-      void pausePlayback();
-      return;
-    }
+  // A focus effect, not a plain effect: leaving the reader clears the session (useStopPlaybackOnLeave),
+  // so the chapter has to load again when the reader regains focus.
+  useFocusEffect(
+    useCallback(() => {
+      if (!enabled || !languageCode || !bookSlug || chapter == null) {
+        void pausePlayback();
+        return;
+      }
 
-    const { loadedChapter, audioUrl } = getChapterPlaybackSnapshot();
-    const isUserRequested = consumeUserRequestedChapter(chapter);
+      const { loadedChapter, audioUrl } = getChapterPlaybackSnapshot();
+      const isUserRequested = consumeUserRequestedChapter(chapter);
 
-    if (!isUserRequested && shouldKeepLoadedChapter(languageCode, bookSlug, chapter)) {
-      // Background autoplay advanced ahead of the UI chapter — keep the active track.
+      if (!isUserRequested && shouldKeepLoadedChapter(languageCode, bookSlug, chapter)) {
+        // Background autoplay advanced ahead of the UI chapter — keep the active track.
+        setSessionContext({
+          languageCode,
+          bookSlug,
+          bookName: bookName?.trim() || bookSlug,
+          audioOnly,
+        });
+        return;
+      }
+
       setSessionContext({
         languageCode,
         bookSlug,
         bookName: bookName?.trim() || bookSlug,
+        activeChapter: chapter,
         audioOnly,
       });
-      return;
-    }
 
-    setSessionContext({
-      languageCode,
-      bookSlug,
-      bookName: bookName?.trim() || bookSlug,
-      activeChapter: chapter,
-      audioOnly,
-    });
+      if (loadedChapter === chapter && audioUrl) {
+        return;
+      }
 
-    if (loadedChapter === chapter && audioUrl) {
-      return;
-    }
-
-    void loadChapter(chapter);
-  }, [enabled, languageCode, bookSlug, bookName, chapter, audioOnly]);
+      void loadChapter(chapter);
+    }, [enabled, languageCode, bookSlug, bookName, chapter, audioOnly]),
+  );
 
   useEffect(() => {
     if (!enabled) {
