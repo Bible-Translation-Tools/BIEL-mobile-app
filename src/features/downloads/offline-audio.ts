@@ -91,6 +91,38 @@ function isChapterMp3Available(
   return false;
 }
 
+/**
+ * Manifest chapters whose mp3 is at the standard path but has no record, as when the app was
+ * killed mid-download. Downloads land under a temp name first, so a file there is complete.
+ */
+function readUnrecordedChaptersFromDisk(
+  manifest: Pick<AudioBookManifest, 'chapters'>,
+  languageCode: string,
+  bookSlug: string,
+  recorded: AudioChapterRecord[],
+): AudioChapterRecord[] {
+  const recordedNumbers = new Set(recorded.map((chapter) => chapter.chapterNumber));
+  return manifest.chapters.flatMap(({ chapter }) => {
+    if (recordedNumbers.has(chapter)) {
+      return [];
+    }
+    const mp3File = getChapterMp3File(languageCode, bookSlug, chapter);
+    if (!mp3File.exists) {
+      return [];
+    }
+    const cueFile = getChapterCueFile(languageCode, bookSlug, chapter);
+    return [
+      {
+        chapterNumber: chapter,
+        mp3Path: mp3File.uri,
+        cuePath: cueFile.exists ? cueFile.uri : null,
+        mp3ByteSize: mp3File.size,
+        cueByteSize: cueFile.exists ? cueFile.size : 0,
+      },
+    ];
+  });
+}
+
 function manifestChapterNumbers(manifest: Pick<AudioBookManifest, 'chapters'>): number[] {
   return manifest.chapters.map((chapter) => chapter.chapter);
 }
@@ -418,7 +450,11 @@ export async function downloadBookAudio(
   const canonicalSlug = manifest.bookSlug;
   ensureOfflineAudioDirectory(languageCode, canonicalSlug);
 
-  const existingChapters = await listAudioChaptersForBook(languageCode, canonicalSlug);
+  const recordedChapters = await listAudioChaptersForBook(languageCode, canonicalSlug);
+  const existingChapters = mergeChapterRecords(
+    readUnrecordedChaptersFromDisk(manifest, languageCode, canonicalSlug, recordedChapters),
+    recordedChapters,
+  );
   const pendingChapters = manifest.chapters.filter((chapterAudio) => {
     const existing = existingChapters.find(
       (chapter) => chapter.chapterNumber === chapterAudio.chapter,
@@ -506,8 +542,8 @@ export async function downloadBookAudio(
   ).filter((chapter): chapter is AudioChapterRecord => chapter !== null);
 
   if (options?.signal?.aborted) {
-    if (savedChapters.length > 0) {
-      const merged = mergeChapterRecords(existingChapters, savedChapters);
+    const merged = mergeChapterRecords(existingChapters, savedChapters);
+    if (merged.length > recordedChapters.length) {
       await persistChapters(merged, false);
     }
     return DOWNLOAD_CANCELLED;
