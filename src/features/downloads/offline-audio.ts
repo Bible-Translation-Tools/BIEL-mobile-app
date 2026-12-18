@@ -170,15 +170,18 @@ function listMissingAudioChapters(
 async function saveChapterAudioRecord(
   languageCode: string,
   bookSlug: string,
-  bookName: string,
+  manifest: Pick<AudioBookManifest, 'bookName' | 'chapters'>,
   chapter: AudioChapterRecord,
 ): Promise<void> {
-  const existing = await listAudioChaptersForBook(languageCode, bookSlug);
-  const chapters = mergeChapterRecords(existing, [chapter]);
+  const recorded = await listAudioChaptersForBook(languageCode, bookSlug);
+  const chapters = mergeChapterRecords(
+    [...readUnrecordedChaptersFromDisk(manifest, languageCode, bookSlug, recorded), ...recorded],
+    [chapter],
+  );
   await upsertAudioBookWithChapters({
     languageCode,
     bookSlug,
-    bookName,
+    bookName: manifest.bookName,
     byteSize: sumChapterBytes(chapters),
     chapters,
     isComplete: false,
@@ -791,7 +794,7 @@ export async function downloadChapterAudio(
     chapters: [],
   }));
 
-  await saveChapterAudioRecord(languageCode, canonicalSlug, manifest.bookName, {
+  await saveChapterAudioRecord(languageCode, canonicalSlug, manifest, {
     chapterNumber: chapter,
     mp3Path: mp3File.uri,
     cuePath,
