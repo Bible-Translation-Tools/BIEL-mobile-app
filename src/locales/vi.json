@@ -116,6 +116,7 @@
     "missingAudioChapters_other": "Không thể tải xuống âm thanh của {{count}} chương: {{chapters}}",
     "failedBooks_one": "Không thể tải xuống {{count}} sách",
     "failedBooks_other": "Không thể tải xuống {{count}} sách",
+    "outOfStorage": "Không đủ dung lượng lưu trữ. Hãy giải phóng dung lượng trên thiết bị và thử lại.",
     "notification": {
       "channelName": "Bản tải xuống sách",
       "downloadingScripture": "Đang tải xuống {{name}}",

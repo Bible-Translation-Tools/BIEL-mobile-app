@@ -116,6 +116,7 @@
     "missingAudioChapters_other": "Tidak dapat mengunduh audio untuk {{count}} pasal: {{chapters}}",
     "failedBooks_one": "{{count}} kitab tidak dapat diunduh",
     "failedBooks_other": "{{count}} kitab tidak dapat diunduh",
+    "outOfStorage": "Ruang penyimpanan tidak cukup. Kosongkan ruang di perangkat Anda dan coba lagi.",
     "notification": {
       "channelName": "Unduhan buku",
       "downloadingScripture": "Mengunduh {{name}}",

@@ -116,6 +116,7 @@
     "missingAudioChapters_other": "Impossible de télécharger l'audio de {{count}} chapitres : {{chapters}}",
     "failedBooks_one": "{{count}} livre n'a pas pu être téléchargé",
     "failedBooks_other": "{{count}} livres n'ont pas pu être téléchargés",
+    "outOfStorage": "Espace de stockage insuffisant. Libérez de l'espace sur votre appareil et réessayez.",
     "notification": {
       "channelName": "Téléchargements de livres",
       "downloadingScripture": "Téléchargement de {{name}}",

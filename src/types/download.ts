@@ -11,5 +11,6 @@ export type DownloadOutcome =
 export type DownloadFailure =
   | { reason: 'missing-audio-chapters'; chapters: number[] }
   | { reason: 'failed-books'; count: number }
+  | { reason: 'out-of-storage' }
   /** Any other error; `message` is the raw error text, if there was one. */
   | { reason: 'error'; message?: string };

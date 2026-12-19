@@ -1,4 +1,4 @@
-import { File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 
 import { catalogApi } from '@/api/catalog';
 import { downloadRenderedContentToFile } from '@/api/content-fetch';
@@ -41,7 +41,7 @@ import type { AudioFile } from '@/types/catalog';
 import type { DownloadOutcome } from '@/types/download';
 import { createAbortError, isAbortError, runWithConcurrency } from '@/utils/run-with-concurrency';
 
-import { missingAudioChaptersError } from './failures';
+import { isOutOfStorageError, missingAudioChaptersError, outOfStorageError } from './failures';
 
 /**
  * Chapters downloaded at once. On iOS the transfers run in a background URLSession, so the
@@ -451,8 +451,6 @@ export async function downloadBookAudio(
   }
 
   const canonicalSlug = manifest.bookSlug;
-  ensureOfflineAudioDirectory(languageCode, canonicalSlug);
-
   const recordedChapters = await listAudioChaptersForBook(languageCode, canonicalSlug);
   const existingChapters = mergeChapterRecords(
     readUnrecordedChaptersFromDisk(manifest, languageCode, canonicalSlug, recordedChapters),
@@ -491,8 +489,15 @@ export async function downloadBookAudio(
     return DOWNLOAD_COMPLETED;
   }
 
+  if (sumManifestBytes(pendingChapters) > Paths.availableDiskSpace) {
+    throw outOfStorageError();
+  }
+  ensureOfflineAudioDirectory(languageCode, canonicalSlug);
+
   const progressByChapter = new Array<number>(pendingChapters.length).fill(0);
   const failedChapters: number[] = [];
+  // Once the disk is full, the chapters not yet started would only fail the same way.
+  let outOfStorage = false;
   // Progress is measured in bytes per chapter: several chapters download at once, so counting
   // finished chapters would move in jumps. Reported only when the whole percent changes.
   let lastReportedPercent = -1;
@@ -514,7 +519,7 @@ export async function downloadBookAudio(
       pendingChapters,
       AUDIO_CHAPTER_DOWNLOAD_CONCURRENCY,
       async (chapterAudio, index) => {
-        if (options?.signal?.aborted) {
+        if (options?.signal?.aborted || outOfStorage) {
           return null;
         }
 
@@ -534,6 +539,8 @@ export async function downloadBookAudio(
         } catch (err) {
           if (isAbortError(err)) {
             removePartialChapterAudioFiles(languageCode, canonicalSlug, chapterAudio.chapter);
+          } else if (isOutOfStorageError(err)) {
+            outOfStorage = true;
           } else {
             failedChapters.push(chapterAudio.chapter);
           }
@@ -557,6 +564,10 @@ export async function downloadBookAudio(
 
   if (merged.length > 0) {
     await persistChapters(merged, isComplete);
+  }
+
+  if (outOfStorage) {
+    throw outOfStorageError();
   }
 
   if (!isComplete) {
@@ -677,6 +688,10 @@ export async function downloadLanguageAudio(
     } catch (err) {
       if (isAbortError(err)) {
         break;
+      }
+      // Every later book would fail the same way.
+      if (isOutOfStorageError(err)) {
+        throw err;
       }
 
       console.warn('[offline-audio] book download failed', {

@@ -116,6 +116,7 @@
     "missingAudioChapters_other": "{{count}} अध्यायों का ऑडियो डाउनलोड नहीं हो सका: {{chapters}}",
     "failedBooks_one": "{{count}} पुस्तक डाउनलोड नहीं हो सकी",
     "failedBooks_other": "{{count}} पुस्तकें डाउनलोड नहीं हो सकीं",
+    "outOfStorage": "पर्याप्त स्टोरेज स्थान नहीं है। अपने डिवाइस पर जगह खाली करें और फिर से कोशिश करें।",
     "notification": {
       "channelName": "पुस्तक डाउनलोड",
       "downloadingScripture": "{{name}} डाउनलोड हो रहा है",

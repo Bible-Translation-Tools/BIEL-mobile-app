@@ -116,6 +116,7 @@
     "missingAudioChapters_other": "Audio für {{count}} Kapitel konnte nicht heruntergeladen werden: {{chapters}}",
     "failedBooks_one": "{{count}} Buch konnte nicht heruntergeladen werden",
     "failedBooks_other": "{{count}} Bücher konnten nicht heruntergeladen werden",
+    "outOfStorage": "Nicht genügend Speicherplatz. Geben Sie Speicherplatz auf Ihrem Gerät frei und versuchen Sie es erneut.",
     "notification": {
       "channelName": "Buch-Downloads",
       "downloadingScripture": "{{name}} wird heruntergeladen",
