@@ -47,6 +47,11 @@ export type UseContentDownloadOptions = ContentDownloadHandlers & {
   globalSync?: GlobalDownloadSync;
 };
 
+/** `totalBytes` is 0 when unknown. */
+type ContentSizes = { downloadedBytes: number | null; totalBytes: number };
+
+const NO_SIZES: ContentSizes = { downloadedBytes: null, totalBytes: 0 };
+
 function computeFileSizeLabel(
   downloadedBytes: number | null,
   totalBytes: number,
@@ -105,6 +110,8 @@ export function useContentDownload({
             : t('couldNotDownloadAudio');
         case 'failed-books':
           return t('failedBooks', { count: failure.count });
+        case 'out-of-storage':
+          return t('outOfStorage');
         case 'error':
           return failure.message ?? resolvedDownloadFailedMessage;
       }
@@ -114,7 +121,7 @@ export function useContentDownload({
 
   const [isDownloading, setIsDownloading] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [fileSizeLabel, setFileSizeLabel] = useState<string | null>(null);
+  const [sizes, setSizes] = useState<ContentSizes>(NO_SIZES);
   const [isChecking, setIsChecking] = useState(enabled);
   const [isDownloaded, setIsDownloaded] = useState(false);
   const [canDownload, setCanDownload] = useState(true);
@@ -161,7 +168,7 @@ export function useContentDownload({
 
   const refresh = useCallback(async () => {
     if (!enabled) {
-      setFileSizeLabel(null);
+      setSizes(NO_SIZES);
       setIsDownloaded(false);
       setCanDownload(false);
       setIsChecking(false);
@@ -185,21 +192,19 @@ export function useContentDownload({
       }
 
       if (!available) {
-        setFileSizeLabel(
-          downloadedBytes != null && downloadedBytes > 0 ? formatByteSize(downloadedBytes) : null,
-        );
+        setSizes({ downloadedBytes, totalBytes: 0 });
         return;
       }
 
       try {
         const totalBytes = await getTotalBytes();
         if (totalBytes <= 0 && !(downloadedBytes != null && downloadedBytes > 0)) {
-          setFileSizeLabel(null);
+          setSizes(NO_SIZES);
           setCanDownload(false);
           return;
         }
 
-        setFileSizeLabel(computeFileSizeLabel(downloadedBytes, totalBytes, partialSizeLabel));
+        setSizes({ downloadedBytes, totalBytes });
         if (fullyDownloaded) {
           setProgress(1);
         } else if (downloadedBytes != null && downloadedBytes > 0 && totalBytes > 0) {
@@ -208,30 +213,21 @@ export function useContentDownload({
           setProgress(0);
         }
       } catch {
-        setFileSizeLabel(
-          downloadedBytes != null && downloadedBytes > 0 ? formatByteSize(downloadedBytes) : null,
-        );
+        setSizes({ downloadedBytes, totalBytes: 0 });
         setCanDownload(downloadedBytes != null && downloadedBytes > 0);
       }
     } catch {
-      setFileSizeLabel(null);
+      setSizes(NO_SIZES);
       setIsDownloaded(false);
       setCanDownload(false);
     } finally {
       setIsChecking(false);
     }
-  }, [
-    enabled,
-    getCanDownload,
-    getDownloadedBytes,
-    getIsDownloaded,
-    getTotalBytes,
-    partialSizeLabel,
-  ]);
+  }, [enabled, getCanDownload, getDownloadedBytes, getIsDownloaded, getTotalBytes]);
 
   useEffect(() => {
     refresh().catch(() => {
-      setFileSizeLabel(null);
+      setSizes(NO_SIZES);
       setIsDownloaded(false);
       setCanDownload(false);
       setIsChecking(false);
@@ -351,6 +347,23 @@ export function useContentDownload({
     ? globalTask?.status === 'downloading'
     : isDownloading;
   const resolvedProgress = usesGlobalSync ? (globalTask?.progress ?? 0) : progress;
+
+  // Saved bytes grow as the download runs; re-read them each percent so the label keeps up.
+  const downloadingPercent = resolvedIsDownloading ? Math.floor(resolvedProgress * 100) : null;
+  useEffect(() => {
+    if (downloadingPercent == null) return;
+
+    let cancelled = false;
+    getDownloadedBytes().then(
+      (downloadedBytes) => {
+        if (!cancelled) setSizes((current) => ({ ...current, downloadedBytes }));
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [downloadingPercent, getDownloadedBytes]);
   const resolvedError = useMemo(() => {
     if (usesGlobalSync && globalTask?.status === 'failed' && globalTask.failure) {
       return {
@@ -373,7 +386,7 @@ export function useContentDownload({
 
     try {
       await deleteContent();
-      setFileSizeLabel(null);
+      setSizes(NO_SIZES);
       if (getIsDownloaded) {
         setIsDownloaded(false);
       }
@@ -403,7 +416,7 @@ export function useContentDownload({
   return {
     isDownloading: resolvedIsDownloading,
     progress: resolvedProgress,
-    fileSizeLabel,
+    fileSizeLabel: computeFileSizeLabel(sizes.downloadedBytes, sizes.totalBytes, partialSizeLabel),
     isChecking,
     isDownloaded,
     canDownload,

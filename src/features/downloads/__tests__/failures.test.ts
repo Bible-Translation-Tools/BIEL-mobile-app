@@ -21,6 +21,14 @@ describe('toDownloadFailure', () => {
     });
   });
 
+  it('recognizes the full disk error Android throws mid-download', () => {
+    const err = new Error(
+      "Call to function 'FileSystemDownloadTask.start' has been rejected.\n" +
+        '→ Caused by: Unable to download a file: write failed: ENOSPC (No space left on device)',
+    );
+    expect(toDownloadFailure(err)).toEqual({ reason: 'out-of-storage' });
+  });
+
   it('has no message for non-Error values', () => {
     expect(toDownloadFailure('boom')).toEqual({ reason: 'error', message: undefined });
   });

@@ -120,6 +120,7 @@
     "failedBooks_few": "Не удалось загрузить {{count}} книги",
     "failedBooks_many": "Не удалось загрузить {{count}} книг",
     "failedBooks_other": "Не удалось загрузить {{count}} книги",
+    "outOfStorage": "Недостаточно места в хранилище. Освободите место на устройстве и повторите попытку.",
     "notification": {
       "channelName": "Загрузки книг",
       "downloadingScripture": "Загрузка {{name}}",
