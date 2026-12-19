@@ -9,6 +9,7 @@ import { loadDownloadedBookSlugsByKind } from '@/features/library';
 import { useOnReconnect } from '@/hooks/use-on-reconnect';
 import type { BookItem } from '@/types/book';
 import type { DownloadStatus } from '@/types/download';
+import { isDeviceOffline } from '@/utils/network';
 
 export type BookDownloadStatusChange = {
   bookSlug: string;
@@ -132,10 +133,10 @@ export function useBooks(languageCode: string | undefined) {
         setBooks(withStatus);
       }
       setError(null);
-    } catch (err) {
+    } catch {
       if (offlineItems.length === 0) {
         setBooks([]);
-        setError(err instanceof Error ? err.message : t('failedToLoadBooks'));
+        setError((await isDeviceOffline()) ? t('home:offlineMessage') : t('failedToLoadBooks'));
       }
     } finally {
       setLoading(false);
