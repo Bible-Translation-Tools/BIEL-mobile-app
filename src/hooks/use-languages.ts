@@ -8,7 +8,7 @@ import {
   refreshLanguageCatalogDownloadStatus,
   type LanguageCatalogSnapshot,
 } from '@/features/catalog';
-import { useOnReconnect } from '@/hooks/use-on-reconnect';
+import { useOnConnectivityChange } from '@/hooks/use-on-reconnect';
 
 function readInitialState(): LanguageCatalogSnapshot & { loading: boolean } {
   const preloaded = getLanguageCatalogSnapshot();
@@ -45,8 +45,9 @@ export function useLanguages() {
     }
   }, [t]);
 
-  // Back online: reload from the network in place. A failure keeps what is on screen.
-  useOnReconnect(async () => {
+  // Offline: narrow to downloaded languages. Back online: reload from the network in place.
+  // A failure keeps what is on screen.
+  useOnConnectivityChange(async () => {
     try {
       const next = await getLanguageCatalog({ force: true });
       setState({ ...next, loading: false });
