@@ -9,10 +9,7 @@ appId: ${APP_ID}
 - assertVisible: "Download All Audio"
 - takeScreenshot: 01-menu
 - tapOn: "Download All Text"
-- extendedWaitUntil:
-    notVisible: "Download All Text"
-    timeout: 60000
-- tapOn: "Download 2 John"
+# The menu stays open after a download finishes (#55).
 - extendedWaitUntil:
     visible: "Delete downloaded All Text"
     timeout: 30000

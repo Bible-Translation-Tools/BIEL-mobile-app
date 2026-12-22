@@ -25,6 +25,8 @@ bv() { "$(git rev-parse --show-toplevel)/.agents/skills/verify-biel/bin/biel-ver
 - Maestro CLI at `~/.maestro/bin/maestro` (`curl -fsSL https://get.maestro.mobile.dev | bash`).
 - Android: SDK at `~/Library/Android/sdk`, AVD `Pixel_8_Pro_API_33` (override: `BIEL_AVD`), emulator ≥ 37
   (older emulators render the guest at ¼ size in the window on recent macOS; screenshots are unaffected).
+  A USB phone with USB debugging works too. The helper drives `$ANDROID_SERIAL` if set, else a running emulator,
+  else any attached device, and boots the AVD only when nothing is attached.
 - iOS: Xcode with license accepted (`sudo xcodebuild -license accept`) and an iOS simulator runtime; the helper picks
   `iPhone 17 Pro` on the newest installed runtime (override: `BIEL_SIM=<name|UDID>`). Xcode 27 notes, all handled by the helper:
   Simulator.app is now `Xcode.app/Contents/Applications/DeviceHub.app`, so `expo run:ios` fails ("Can't determine id of Simulator
@@ -38,7 +40,7 @@ bv() { "$(git rev-parse --show-toplevel)/.agents/skills/verify-biel/bin/biel-ver
 bv launch android        # or: bv launch ios
 ```
 
-Boots the emulator/simulator if none is running, builds + installs the dev client if missing
+Boots the emulator/simulator if no device is attached, builds + installs the dev client if missing
 (first build ≈ 15 min: Gradle, NDK 27.1 download), starts Metro on :8081 (`BIEL_METRO_PORT`),
 opens the app through the dev-client deep link, and waits for Home. **Ready** = it prints
 `Ready: <platform> @ <sha> (<clean|dirty>)`; on failure it names the Maestro log to read.
