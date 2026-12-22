@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Drive the BIEL Expo dev build on an Android emulator or iOS simulator for verification.
+# Drive the BIEL Expo dev build on an Android emulator or USB device, or an iOS simulator, for verification.
 # Run from anywhere inside the repo. See ../SKILL.md for the full contract.
 set -euo pipefail
 
@@ -29,7 +29,14 @@ evidence_root() { echo "$ROOT/.verify/evidence/$(sha)"; }
 log() { printf '› %s\n' "$*" >&2; }
 die() { printf '✗ %s\n' "$*" >&2; exit 1; }
 
-android_serial() { adb devices | awk '/^emulator-[0-9]+\tdevice$/ {print $1; exit}'; }
+# Android target: $ANDROID_SERIAL if set, else a running emulator, else any attached device (e.g. a USB phone).
+android_serial() {
+  if [[ -n "${ANDROID_SERIAL:-}" ]]; then echo "$ANDROID_SERIAL"; return; fi
+  adb devices | awk 'NR > 1 && $2 == "device" {
+    if ($1 ~ /^emulator-/) { print $1; found = 1; exit }
+    if (!other) other = $1
+  } END { if (!found && other) print other }'
+}
 # Resolve BIEL_SIM to one UDID: names repeat across installed iOS runtimes.
 sim_udid() {
   if [[ "$SIM_NAME" =~ ^[0-9A-F-]{36}$ ]]; then echo "$SIM_NAME"; return; fi
@@ -106,12 +113,12 @@ cmd_launch() {
         log "Booting emulator $AVD"
         nohup emulator -avd "$AVD" -no-snapshot-save -no-boot-anim >"$RUN_DIR/emulator.log" 2>&1 &
         echo $! >"$RUN_DIR/emulator.pid"
-        adb wait-for-device
-        until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do sleep 2; done
+        adb -e wait-for-device
+        until [[ "$(adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do sleep 2; done
       fi
       if ! adb -s "$(android_serial)" shell pm path "$APP_ID" >/dev/null 2>&1; then
         log "Dev build not installed; building (first build ~10 min)"
-        CI=1 pnpm exec expo run:android --device "$AVD" --no-bundler
+        CI=1 pnpm exec expo run:android --device "$(android_serial)" --no-bundler
       fi ;;
     ios)
       if [[ -z "$(ios_udid)" ]]; then
@@ -150,9 +157,9 @@ cmd_doctor() {
   check "java 17 on PATH" 'java -version 2>&1 | grep -q "\"17\."'
   check "maestro installed" 'command -v maestro >/dev/null'
   if [[ "$platform" == android ]]; then
-    check "emulator booted" '[[ -n "$(android_serial)" ]]'
-    check "dev build installed ($APP_ID)" 'adb shell pm path "$APP_ID" >/dev/null 2>&1'
-    check "adb reverse tcp:$PORT" 'adb reverse --list 2>/dev/null | grep -q "tcp:$PORT"'
+    check "android device connected" 'adb -s "$(android_serial)" get-state 2>/dev/null | grep -q "^device$"'
+    check "dev build installed ($APP_ID)" 'adb -s "$(android_serial)" shell pm path "$APP_ID" >/dev/null 2>&1'
+    check "adb reverse tcp:$PORT" 'adb -s "$(android_serial)" reverse --list 2>/dev/null | grep -q "tcp:$PORT"'
   else
     check "xcode license accepted" 'xcodebuild -checkFirstLaunchStatus >/dev/null 2>&1 && ! xcrun simctl help 2>&1 | grep -q license'
     check "simulator booted" '[[ -n "$(ios_udid)" ]]'
@@ -196,7 +203,7 @@ cmd_snapshot() {
   local out; out="$(evidence_root)/snapshots"; mkdir -p "$out"
   local stamp; stamp="$(date +%Y%m%d-%H%M%S)-$platform-$label"
   if [[ "$platform" == android ]]; then
-    adb exec-out screencap -p >"$out/$stamp.png"
+    adb -s "$(android_serial)" exec-out screencap -p >"$out/$stamp.png"
   else
     xcrun simctl io booted screenshot "$out/$stamp.png" >/dev/null 2>&1
   fi
@@ -210,7 +217,7 @@ cmd_db() {
   local copy="$RUN_DIR/biel-offline.db"
   if [[ "$platform" == android ]]; then
     for f in biel-offline.db biel-offline.db-wal biel-offline.db-shm; do
-      adb exec-out run-as "$APP_ID" cat "files/SQLite/$f" >"$RUN_DIR/$f" 2>/dev/null || rm -f "$RUN_DIR/$f"
+      adb -s "$(android_serial)" exec-out run-as "$APP_ID" cat "files/SQLite/$f" >"$RUN_DIR/$f" 2>/dev/null || rm -f "$RUN_DIR/$f"
     done
   else
     local c; c="$(xcrun simctl get_app_container booted "$APP_ID" data)"
@@ -223,7 +230,7 @@ cmd_db() {
 cmd_files() {
   local platform; platform="$(cat "$RUN_DIR/platform" 2>/dev/null || echo android)"
   if [[ "$platform" == android ]]; then
-    adb shell run-as "$APP_ID" find files/biel-offline -type f -exec ls -l {} + 2>/dev/null | awk '{print $5"\t"$NF}'
+    adb -s "$(android_serial)" shell run-as "$APP_ID" find files/biel-offline -type f -exec ls -l {} + 2>/dev/null | awk '{print $5"\t"$NF}'
   else
     local c; c="$(xcrun simctl get_app_container booted "$APP_ID" data)"
     (cd "$c/Documents" && find biel-offline -type f -exec stat -f '%z	%N' {} +)
@@ -234,7 +241,7 @@ cmd_files() {
 cmd_reset() {
   local platform; platform="$(cat "$RUN_DIR/platform" 2>/dev/null || echo android)"
   if [[ "$platform" == android ]]; then
-    adb shell pm clear "$APP_ID" >/dev/null
+    adb -s "$(android_serial)" shell pm clear "$APP_ID" >/dev/null
   else
     xcrun simctl terminate booted "$APP_ID" 2>/dev/null || true
     rm -rf "$(xcrun simctl get_app_container booted "$APP_ID" data)"/{Documents,Library}/* 2>/dev/null || true
@@ -247,15 +254,15 @@ cmd_reset() {
 # Real network cut (Android only). Metro still works: adb reverse does not use the guest network.
 cmd_net() {
   case "${1:?on|off}" in
-    off) adb shell cmd connectivity airplane-mode enable ;;
-    on)  adb shell cmd connectivity airplane-mode disable ;;
+    off) adb -s "$(android_serial)" shell cmd connectivity airplane-mode enable ;;
+    on)  adb -s "$(android_serial)" shell cmd connectivity airplane-mode disable ;;
     *) die "net on|off" ;;
   esac
-  echo "airplane-mode: $(adb shell settings get global airplane_mode_on | tr -d '\r')"
+  echo "airplane-mode: $(adb -s "$(android_serial)" shell settings get global airplane_mode_on | tr -d '\r')"
 }
 
 cmd_cleanup() {
-  adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
+  adb -s "$(android_serial)" shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
   if metro_ours; then
     local pid; pid="$(cat "$RUN_DIR/metro.pid")"
     pkill -P "$pid" 2>/dev/null || true; kill "$pid" 2>/dev/null || true

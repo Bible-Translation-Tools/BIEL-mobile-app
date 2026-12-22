@@ -1,7 +1,20 @@
 # Return to Home from anywhere by relaunching the JS app (keeps app data).
+# Launch restores the saved reading checkpoint (book list or reader), so back out until Home shows.
 appId: ${APP_ID}
 ---
 - launchApp:
     stopApp: true
     clearState: false
+- tapOn:
+    text: "Open"
+    optional: true
+- repeat:
+    while:
+      notVisible: "Browse the Bible"
+    times: 40
+    commands:
+      - tapOn:
+          text: "Go back|Back"
+          optional: true
+      - waitForAnimationToEnd
 - runFlow: _ready.yaml
