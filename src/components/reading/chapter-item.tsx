@@ -3,6 +3,7 @@ import {
   type LayoutChangeEvent,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   type TextLayoutEvent,
@@ -363,16 +364,17 @@ function ChapterBody({
         visible={activeFootnote != null}
         animationType="fade"
         onRequestClose={() => setActiveFootnoteId(null)}>
-        <Pressable style={styles.footnoteBackdrop} onPress={() => setActiveFootnoteId(null)}>
-          <Pressable
-            style={[styles.footnoteTooltip, { backgroundColor: theme.backgroundElement }]}
-            onPress={(event) => event.stopPropagation()}>
+        <View style={styles.footnoteBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setActiveFootnoteId(null)} />
+          <View style={[styles.footnoteTooltip, { backgroundColor: theme.backgroundElement }]}>
             <Text style={[styles.footnoteLabel, { color: theme.text }]}>
               Footnote {activeFootnote?.label}
             </Text>
-            <Text style={footnoteTextStyle}>{activeFootnote?.text ?? ''}</Text>
-          </Pressable>
-        </Pressable>
+            <ScrollView style={styles.footnoteScroll}>
+              <Text style={footnoteTextStyle}>{activeFootnote?.text ?? ''}</Text>
+            </ScrollView>
+          </View>
+        </View>
       </Modal>
     </>
   );
@@ -431,10 +433,14 @@ const styles = StyleSheet.create({
   footnoteTooltip: {
     width: '100%',
     maxWidth: 380,
+    maxHeight: '80%',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
     gap: 6,
+  },
+  footnoteScroll: {
+    flexGrow: 0,
   },
   footnoteLabel: {
     ...Typography.headingH7,
