@@ -28,6 +28,13 @@ export type UpsertAudioBookParams = {
   isComplete?: boolean;
 };
 
+export type SaveAudioChapterParams = {
+  languageCode: string;
+  bookSlug: string;
+  bookName: string;
+  chapter: AudioChapterRecord;
+};
+
 type AudioBookRow = {
   id: number;
   language_code: string;
@@ -173,6 +180,63 @@ export async function upsertAudioBookWithChapters(params: UpsertAudioBookParams)
   });
 
   return audioBookId;
+}
+
+/** Adds or replaces one chapter, creating the book if needed. The book is left incomplete. */
+export async function saveAudioChapter({
+  languageCode,
+  bookSlug,
+  bookName,
+  chapter,
+}: SaveAudioChapterParams): Promise<void> {
+  const db = await getDb();
+
+  await withSerializedTransaction(db, async () => {
+    await upsertLanguageRow(db, languageCode);
+
+    // Looked up rather than upserted: the UNIQUE constraint would allow a slug in another case.
+    const existingBook = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM audio_books WHERE language_code = ? AND book_slug = ? COLLATE NOCASE',
+      languageCode,
+      bookSlug,
+    );
+    let audioBookId = existingBook?.id;
+    if (audioBookId === undefined) {
+      const insertResult = await db.runAsync(
+        `INSERT INTO audio_books (language_code, book_slug, book_name, downloaded_at, is_complete)
+         VALUES (?, ?, ?, ?, 0)`,
+        languageCode,
+        bookSlug,
+        bookName,
+        Date.now(),
+      );
+      audioBookId = insertResult.lastInsertRowId;
+    }
+
+    await db.runAsync(
+      `INSERT OR REPLACE INTO audio_chapters (
+         audio_book_id, chapter_number, mp3_path, cue_path, mp3_byte_size, cue_byte_size
+       ) VALUES (?, ?, ?, ?, ?, ?)`,
+      audioBookId,
+      chapter.chapterNumber,
+      chapter.mp3Path,
+      chapter.cuePath,
+      chapter.mp3ByteSize,
+      chapter.cueByteSize,
+    );
+
+    await db.runAsync(
+      `UPDATE audio_books
+       SET is_complete = 0,
+           byte_size = (
+             SELECT SUM(mp3_byte_size + cue_byte_size)
+             FROM audio_chapters
+             WHERE audio_book_id = audio_books.id
+           )
+       WHERE id = ?`,
+      audioBookId,
+    );
+  });
 }
 
 export async function markAudioBookComplete(languageCode: string, bookSlug: string): Promise<void> {

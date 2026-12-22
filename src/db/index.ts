@@ -38,6 +38,7 @@ export {
   listDownloadedAudioBookSlugs,
   listDownloadedAudioBooksForLanguage,
   markAudioBookComplete,
+  saveAudioChapter,
   upsertAudioBookWithChapters,
 } from './audio-books';
 export type { AudioChapterRecord } from './audio-books';

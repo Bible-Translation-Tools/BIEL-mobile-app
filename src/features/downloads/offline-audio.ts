@@ -18,6 +18,7 @@ import {
   listDownloadedAudioBooksForLanguage,
   listDownloadedAudioBookSlugs,
   markAudioBookComplete,
+  saveAudioChapter,
   upsertAudioBookWithChapters,
 } from '@/db';
 import {
@@ -166,26 +167,22 @@ function listMissingAudioChapters(
   );
 }
 
-/** Adds or replaces one chapter in the book's record; the book stays incomplete until synced. */
+/** Records one chapter and any others left on disk; the book stays incomplete until synced. */
 async function saveChapterAudioRecord(
   languageCode: string,
   bookSlug: string,
   manifest: Pick<AudioBookManifest, 'bookName' | 'chapters'>,
   chapter: AudioChapterRecord,
 ): Promise<void> {
+  const { bookName } = manifest;
+  await saveAudioChapter({ languageCode, bookSlug, bookName, chapter });
+
+  // Read after the save, so the scan skips the chapter just saved.
   const recorded = await listAudioChaptersForBook(languageCode, bookSlug);
-  const chapters = mergeChapterRecords(
-    [...readUnrecordedChaptersFromDisk(manifest, languageCode, bookSlug, recorded), ...recorded],
-    [chapter],
-  );
-  await upsertAudioBookWithChapters({
-    languageCode,
-    bookSlug,
-    bookName: manifest.bookName,
-    byteSize: sumChapterBytes(chapters),
-    chapters,
-    isComplete: false,
-  });
+  const leftovers = readUnrecordedChaptersFromDisk(manifest, languageCode, bookSlug, recorded);
+  for (const leftover of leftovers) {
+    await saveAudioChapter({ languageCode, bookSlug, bookName, chapter: leftover });
+  }
 }
 
 /** Removes one chapter from the book's record, deleting the book when none remain. */
@@ -463,30 +460,16 @@ export async function downloadBookAudio(
     return !isChapterMp3Available(languageCode, canonicalSlug, chapterAudio.chapter, existing);
   });
 
-  const persistChapters = async (chapters: AudioChapterRecord[], isComplete: boolean) => {
+  // Marks the book incomplete until every chapter is in; each new chapter then adds its own row.
+  if (existingChapters.length > 0) {
     await upsertAudioBookWithChapters({
       languageCode,
       bookSlug: canonicalSlug,
       bookName: manifest.bookName,
-      byteSize: sumChapterBytes(chapters),
-      chapters,
-      isComplete,
+      byteSize: sumChapterBytes(existingChapters),
+      chapters: existingChapters,
+      isComplete: false,
     });
-  };
-
-  if (pendingChapters.length === 0) {
-    const merged = mergeChapterRecords(existingChapters, []);
-    const isComplete = isBookFullyDownloadedLocally(manifest, languageCode, canonicalSlug, merged);
-    await persistChapters(merged, isComplete);
-
-    if (!isComplete) {
-      throw missingAudioChaptersError(
-        listMissingAudioChapters(manifest, languageCode, canonicalSlug, merged),
-      );
-    }
-
-    options?.onProgress?.(1);
-    return DOWNLOAD_COMPLETED;
   }
 
   if (sumManifestBytes(pendingChapters) > Paths.availableDiskSpace) {
@@ -514,67 +497,56 @@ export async function downloadBookAudio(
   };
   const markChapterDone = (index: number) => setChapterProgress(index, 1);
 
-  const savedChapters = (
-    await runWithConcurrency(
-      pendingChapters,
-      AUDIO_CHAPTER_DOWNLOAD_CONCURRENCY,
-      async (chapterAudio, index) => {
-        if (options?.signal?.aborted || outOfStorage) {
-          return null;
-        }
+  await runWithConcurrency(
+    pendingChapters,
+    AUDIO_CHAPTER_DOWNLOAD_CONCURRENCY,
+    async (chapterAudio, index) => {
+      if (options?.signal?.aborted || outOfStorage) {
+        return;
+      }
 
-        try {
-          const chapterRecord = await writeChapterAudioFiles(
-            languageCode,
-            canonicalSlug,
-            chapterAudio,
-            {
-              signal: options?.signal,
-              // Hold the last 5% until the chapter is saved, so the bar never shows done early.
-              onProgress: (fraction) => setChapterProgress(index, fraction * 0.95),
-            },
-          );
-          markChapterDone(index);
-          return chapterRecord;
-        } catch (err) {
-          if (isAbortError(err)) {
-            removePartialChapterAudioFiles(languageCode, canonicalSlug, chapterAudio.chapter);
-          } else if (isOutOfStorageError(err)) {
-            outOfStorage = true;
-          } else {
-            failedChapters.push(chapterAudio.chapter);
-          }
-          markChapterDone(index);
-          return null;
+      try {
+        const chapter = await writeChapterAudioFiles(languageCode, canonicalSlug, chapterAudio, {
+          signal: options?.signal,
+          // Hold the last 5% until the chapter is saved, so the bar never shows done early.
+          onProgress: (fraction) => setChapterProgress(index, fraction * 0.95),
+        });
+        await saveAudioChapter({
+          languageCode,
+          bookSlug: canonicalSlug,
+          bookName: manifest.bookName,
+          chapter,
+        });
+      } catch (err) {
+        if (isAbortError(err)) {
+          removePartialChapterAudioFiles(languageCode, canonicalSlug, chapterAudio.chapter);
+        } else if (isOutOfStorageError(err)) {
+          outOfStorage = true;
+        } else {
+          failedChapters.push(chapterAudio.chapter);
         }
-      },
-    )
-  ).filter((chapter): chapter is AudioChapterRecord => chapter !== null);
+      }
+      markChapterDone(index);
+    },
+  );
 
   if (options?.signal?.aborted) {
-    const merged = mergeChapterRecords(existingChapters, savedChapters);
-    if (merged.length > recordedChapters.length) {
-      await persistChapters(merged, false);
-    }
     return DOWNLOAD_CANCELLED;
-  }
-
-  const merged = mergeChapterRecords(existingChapters, savedChapters);
-  const isComplete = isBookFullyDownloadedLocally(manifest, languageCode, canonicalSlug, merged);
-
-  if (merged.length > 0) {
-    await persistChapters(merged, isComplete);
   }
 
   if (outOfStorage) {
     throw outOfStorageError();
   }
 
-  if (!isComplete) {
+  // Checked before the files: a chapter whose row failed to save is on disk but not recorded.
+  if (failedChapters.length > 0) {
+    throw missingAudioChaptersError(failedChapters);
+  }
+
+  if (!(await syncBookAudioCompletion(languageCode, canonicalSlug, manifest))) {
+    const recorded = await listAudioChaptersForBook(languageCode, canonicalSlug);
     throw missingAudioChaptersError(
-      failedChapters.length > 0
-        ? failedChapters
-        : listMissingAudioChapters(manifest, languageCode, canonicalSlug, merged),
+      listMissingAudioChapters(manifest, languageCode, canonicalSlug, recorded),
     );
   }
 
