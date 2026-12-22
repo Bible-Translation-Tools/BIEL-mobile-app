@@ -116,6 +116,7 @@
     "missingAudioChapters_other": "无法下载 {{count}} 章的音频：{{chapters}}",
     "failedBooks_one": "{{count}} 卷书无法下载",
     "failedBooks_other": "{{count}} 卷书无法下载",
+    "outOfStorage": "存储空间不足。请释放设备上的空间后重试。",
     "notification": {
       "channelName": "书籍下载",
       "downloadingScripture": "正在下载 {{name}}",

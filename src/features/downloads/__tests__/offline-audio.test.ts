@@ -1,12 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { downloadRenderedContentToFile } from '@/api/content-fetch';
 import { listAudioChaptersForBook, upsertAudioBookWithChapters } from '@/db';
 import type { AudioChapterRecord } from '@/db';
 import { DOWNLOAD_COMPLETED } from '@/domain/downloads';
+import { toDownloadFailure } from '@/features/downloads/failures';
 import { downloadBookAudio, downloadChapterAudio } from '@/features/downloads/offline-audio';
 
 /** Fake disk: file uri → byte size. */
 const disk = new Map<string, number>();
+let freeBytes = Number.POSITIVE_INFINITY;
+
+const { writeFakeFile } = vi.hoisted(() => ({
+  writeFakeFile: async (_url: string, file: { uri: string }) => {
+    disk.set(file.uri, 100);
+    return 100;
+  },
+}));
 
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
@@ -21,6 +31,11 @@ vi.mock('expo-file-system', () => ({
     get size() {
       return disk.get(this.uri) ?? 0;
     }
+  },
+  Paths: {
+    get availableDiskSpace() {
+      return freeBytes;
+    },
   },
 }));
 
@@ -39,10 +54,7 @@ vi.mock('@/api/offline-storage', async () => {
 });
 
 vi.mock('@/api/content-fetch', () => ({
-  downloadRenderedContentToFile: vi.fn(async (_url: string, file: { uri: string }) => {
-    disk.set(file.uri, 100);
-    return 100;
-  }),
+  downloadRenderedContentToFile: vi.fn(writeFakeFile),
 }));
 
 vi.mock('@/api/catalog', () => ({
@@ -161,5 +173,41 @@ describe('downloadChapterAudio after a killed book download', () => {
     const saved = lastSavedBook();
     expect(saved?.chapters.map((chapter) => chapter.chapterNumber)).toEqual([1, 2, 3]);
     expect(saved?.byteSize).toBe(2 * 1050 + 200);
+  });
+});
+
+describe('downloadBookAudio without enough storage', () => {
+  beforeEach(() => {
+    disk.clear();
+    freeBytes = Number.POSITIVE_INFINITY;
+    vi.clearAllMocks();
+    vi.mocked(downloadRenderedContentToFile).mockImplementation(writeFakeFile);
+  });
+
+  it('fails as out of storage before fetching when the chapters will not fit', async () => {
+    freeBytes = 200;
+
+    const failure = await downloadBookAudio('en', 'DEU').catch(toDownloadFailure);
+
+    expect(failure).toEqual({ reason: 'out-of-storage' });
+    expect(downloadRenderedContentToFile).not.toHaveBeenCalled();
+  });
+
+  it('fails as out of storage, keeping the saved chapters, when the disk fills mid-download', async () => {
+    vi.mocked(downloadRenderedContentToFile).mockImplementation(async (url, file) => {
+      if (url.endsWith('/3.mp3')) {
+        throw new Error(
+          'Unable to download a file: write failed: ENOSPC (No space left on device)',
+        );
+      }
+      return writeFakeFile(url, file);
+    });
+
+    const failure = await downloadBookAudio('en', 'DEU').catch(toDownloadFailure);
+
+    expect(failure).toEqual({ reason: 'out-of-storage' });
+    const saved = lastSavedBook();
+    expect(saved?.chapters.map((chapter) => chapter.chapterNumber)).toEqual([1, 2]);
+    expect(saved?.isComplete).toBe(false);
   });
 });

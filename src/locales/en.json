@@ -116,6 +116,7 @@
     "missingAudioChapters_other": "Could not download audio for {{count}} chapters: {{chapters}}",
     "failedBooks_one": "{{count}} book could not be downloaded",
     "failedBooks_other": "{{count}} books could not be downloaded",
+    "outOfStorage": "Not enough storage space. Free up space on your device and try again.",
     "notification": {
       "channelName": "Book downloads",
       "downloadingScripture": "Downloading {{name}}",
