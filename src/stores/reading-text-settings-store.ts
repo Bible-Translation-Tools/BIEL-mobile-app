@@ -73,7 +73,7 @@ function buildTextStyles(levels: StoreState): ReadingTextStyles {
 
   return {
     fontSize,
-    lineHeight: lineHeightForLevel(levels.lineHeightLevel),
+    lineHeight: lineHeightForLevel(levels.lineHeightLevel, fontSize),
     verseNumberFontSize: verseNumberFontSizeForLevel(levels.textSizeLevel),
     footnoteMarkerFontSize: READING_TEXT_DEFAULTS.baseFootnoteMarkerFontSize * textScale,
   };

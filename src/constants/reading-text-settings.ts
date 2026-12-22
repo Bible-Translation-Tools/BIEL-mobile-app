@@ -1,6 +1,5 @@
 export const READING_TEXT_DEFAULTS = {
   baseFontSize: 18,
-  baseLineHeight: 36,
   baseFootnoteMarkerFontSize: 22.5,
 } as const;
 
@@ -18,13 +17,17 @@ export const LINE_HEIGHT_LEVEL_MIN = -3;
 export const LINE_HEIGHT_LEVEL_MAX = 3;
 export const LINE_HEIGHT_LEVEL_DEFAULT = 0;
 const LINE_HEIGHT_STEP = 4;
+const LINE_HEIGHT_MIN_RATIO = 4 / 3;
+/** Fits the verse numbers, which stay at 16px when the text gets smaller. */
+const LINE_HEIGHT_MIN = 20;
 
 export function fontSizeForLevel(level: number): number {
   return READING_TEXT_DEFAULTS.baseFontSize + level * TEXT_SIZE_STEP;
 }
 
-export function lineHeightForLevel(level: number): number {
-  return READING_TEXT_DEFAULTS.baseLineHeight + level * LINE_HEIGHT_STEP;
+export function lineHeightForLevel(level: number, fontSize: number): number {
+  const spacing = (level - LINE_HEIGHT_LEVEL_MIN) * LINE_HEIGHT_STEP;
+  return Math.max(LINE_HEIGHT_MIN, fontSize * LINE_HEIGHT_MIN_RATIO + spacing);
 }
 
 export function verseNumberFontSizeForLevel(textSizeLevel: number): number {
