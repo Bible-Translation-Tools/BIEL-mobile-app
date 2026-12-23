@@ -16,8 +16,10 @@ import { rejectOnAbort } from '@/utils/run-with-concurrency';
 /** Fake disk: file uri → byte size. */
 const disk = new Map<string, number>();
 let freeBytes = Number.POSITIVE_INFINITY;
+let manifestChapters = [1, 2, 3];
 
-const { writeFakeFile } = vi.hoisted(() => ({
+const { platform, writeFakeFile } = vi.hoisted(() => ({
+  platform: { OS: 'android' },
   writeFakeFile: async (_url: string, file: { uri: string }) => {
     disk.set(file.uri, 100);
     return 100;
@@ -25,6 +27,7 @@ const { writeFakeFile } = vi.hoisted(() => ({
 }));
 
 vi.mock('react-native', () => ({
+  Platform: platform,
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
 }));
 
@@ -73,7 +76,7 @@ vi.mock('@/api/catalog', () => ({
 vi.mock('@/domain/audio-manifest', () => ({
   parseBookAudioManifest: () => ({
     bookName: 'Deuteronomy',
-    chapters: [1, 2, 3].map((chapter) => ({
+    chapters: manifestChapters.map((chapter) => ({
       chapter,
       mp3Url: `https://example.test/${chapter}.mp3`,
       mp3ByteSize: 100,
@@ -164,6 +167,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   disk.clear();
   freeBytes = Number.POSITIVE_INFINITY;
+  manifestChapters = [1, 2, 3];
+  platform.OS = 'android';
   vi.clearAllMocks();
   vi.mocked(downloadRenderedContentToFile).mockImplementation(writeFakeFile);
   const db = await getDb();
@@ -260,6 +265,49 @@ describe('downloadBookAudio saving chapters as they finish', () => {
     } finally {
       await db.execAsync('DROP TRIGGER reject_chapter_3');
     }
+  });
+});
+
+describe('downloadBookAudio chapters in flight', () => {
+  /** Holds every mp3 until released; returns how many are in flight. */
+  function holdAllMp3s() {
+    const held = Promise.withResolvers<void>();
+    let inFlight = 0;
+    vi.mocked(downloadRenderedContentToFile).mockImplementation(async (url, file) => {
+      if (url.endsWith('.mp3')) {
+        inFlight += 1;
+        await held.promise;
+      }
+      return writeFakeFile(url, file);
+    });
+    return { inFlight: () => inFlight, release: held.resolve };
+  }
+
+  beforeEach(() => {
+    manifestChapters = [1, 2, 3, 4, 5, 6, 7, 8];
+  });
+
+  it('starts every chapter at once on iOS, so they all finish while the app is suspended', async () => {
+    platform.OS = 'ios';
+    const mp3s = holdAllMp3s();
+    const download = downloadBookAudio('en', 'DEU');
+
+    await vi.waitFor(() => expect(mp3s.inFlight()).toBe(8));
+
+    mp3s.release();
+    await expect(download).resolves.toBe(DOWNLOAD_COMPLETED);
+  });
+
+  it('downloads three chapters at a time on Android', async () => {
+    const mp3s = holdAllMp3s();
+    const download = downloadBookAudio('en', 'DEU');
+
+    await vi.waitFor(() => expect(mp3s.inFlight()).toBe(3));
+    await new Promise(setImmediate);
+    expect(mp3s.inFlight()).toBe(3);
+
+    mp3s.release();
+    await expect(download).resolves.toBe(DOWNLOAD_COMPLETED);
   });
 });
 

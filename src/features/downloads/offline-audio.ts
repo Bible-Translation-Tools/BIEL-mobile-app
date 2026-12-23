@@ -1,4 +1,5 @@
 import { File, Paths } from 'expo-file-system';
+import { Platform } from 'react-native';
 
 import { catalogApi } from '@/api/catalog';
 import { downloadRenderedContentToFile } from '@/api/content-fetch';
@@ -45,11 +46,15 @@ import { createAbortError, isAbortError, runWithConcurrency } from '@/utils/run-
 import { isOutOfStorageError, missingAudioChaptersError, outOfStorageError } from './failures';
 
 /**
- * Chapters downloaded at once. On iOS the transfers run in a background URLSession, so the
- * chapters already started keep going while the app is suspended; JavaScript starts the next ones
- * when the app runs again.
+ * Chapters downloaded at once. On iOS the transfers run in a background URLSession that keeps
+ * going while the app is suspended, but JavaScript can't start more until the app runs again, so
+ * every chapter is handed to iOS up front; iOS limits how many run at once per server. Android
+ * keeps the app running in the background, so it downloads a few at a time.
  */
-const AUDIO_CHAPTER_DOWNLOAD_CONCURRENCY = 3;
+function audioChapterDownloadConcurrency(): number {
+  return Platform.OS === 'ios' ? Infinity : 3;
+}
+
 export type DownloadProgressCallback = (progress: number) => void;
 
 /** Dedupes overlapping language audio catalog requests per language code. */
@@ -499,7 +504,7 @@ export async function downloadBookAudio(
 
   await runWithConcurrency(
     pendingChapters,
-    AUDIO_CHAPTER_DOWNLOAD_CONCURRENCY,
+    audioChapterDownloadConcurrency(),
     async (chapterAudio, index) => {
       if (options?.signal?.aborted || outOfStorage) {
         return;
