@@ -123,6 +123,7 @@
       "downloadingAudio": "Baixando {{name}} (áudio)",
       "downloadingMultiple": "Baixando {{count}} livros",
       "progress": "{{percent}}%",
+      "inBackground": "Baixando em segundo plano",
       "complete": "{{name}} baixado",
       "failed": "Falha no download de {{name}}"
     },
