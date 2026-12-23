@@ -1,5 +1,5 @@
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { i18n } from '@/i18n';
 import type { DownloadProgressTask } from '@/types/download-progress';
@@ -21,6 +21,8 @@ let initialized = false;
 let dismissTimer: ReturnType<typeof setTimeout> | null = null;
 let lastProgressPercent: number | null = null;
 let lastProgressSyncAt = 0;
+/** Title of the "in the background" notification on screen, so it is posted once, not per percent. */
+let backgroundTitle: string | null = null;
 
 function clearDismissTimer() {
   if (dismissTimer != null) {
@@ -39,6 +41,7 @@ function taskTitle(task: DownloadProgressTask): string {
 function resetProgressSyncState() {
   lastProgressPercent = null;
   lastProgressSyncAt = 0;
+  backgroundTitle = null;
 }
 
 function shouldThrottleProgressSync(percent: number): boolean {
@@ -118,6 +121,15 @@ export async function initDownloadNotifications(): Promise<void> {
     await Notifications.requestPermissionsAsync();
   }
 
+  if (Platform.OS === 'ios') {
+    AppState.addEventListener('change', (state) => {
+      // Control Center and the app switcher only make the app inactive; it keeps running.
+      if (state === 'inactive' || listActiveDownloadTasks().length === 0) return;
+      resetProgressSyncState();
+      void syncDownloadNotification();
+    });
+  }
+
   initialized = true;
 }
 
@@ -133,6 +145,18 @@ export async function syncDownloadNotification(): Promise<void> {
     resetProgressSyncState();
     stopDownloadService();
     await Notifications.dismissNotificationAsync(ACTIVE_DOWNLOAD_NOTIFICATION_ID).catch(() => {});
+    return;
+  }
+
+  // iOS suspends the app in the background while the transfers go on, so a percentage would freeze.
+  if (Platform.OS === 'ios' && AppState.currentState === 'background') {
+    if (backgroundTitle === content.title) return;
+    backgroundTitle = content.title;
+    await presentNotification({
+      title: content.title,
+      body: i18n.t('download:notification.inBackground'),
+      data: content.data,
+    });
     return;
   }
 
