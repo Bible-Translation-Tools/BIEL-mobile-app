@@ -55,6 +55,14 @@ function audioChapterDownloadConcurrency(): number {
   return Platform.OS === 'ios' ? Infinity : 3;
 }
 
+/**
+ * Books downloaded at once in a language download. On iOS every book starts up front, for the
+ * same reason as its chapters: once the app is suspended, nothing starts the next book.
+ */
+function audioBookDownloadConcurrency(): number {
+  return Platform.OS === 'ios' ? Infinity : 1;
+}
+
 export type DownloadProgressCallback = (progress: number) => void;
 
 /** Dedupes overlapping language audio catalog requests per language code. */
@@ -439,11 +447,13 @@ export async function downloadBookAudio(
   options?: {
     onProgress?: DownloadProgressCallback;
     signal?: AbortSignal;
+    /** The book's manifest when the caller already has it, as a language download does. */
+    manifest?: AudioBookManifest;
   },
 ): Promise<DownloadOutcome> {
   await ensureOfflineRootExists();
 
-  const manifest = await fetchBookAudioManifest(languageCode, bookSlug);
+  const manifest = options?.manifest ?? (await fetchBookAudioManifest(languageCode, bookSlug));
   if (manifest.chapters.length === 0) {
     throw new Error('No audio available for this book');
   }
@@ -619,6 +629,15 @@ export async function getLanguageAudioTotalBytes(languageCode: string): Promise<
   return total;
 }
 
+/** Bytes of the manifest chapters whose mp3 is not on disk yet. */
+function sumMissingChapterBytes(languageCode: string, manifest: AudioBookManifest): number {
+  return sumManifestBytes(
+    manifest.chapters.filter(
+      ({ chapter }) => !getChapterMp3File(languageCode, manifest.bookSlug, chapter).exists,
+    ),
+  );
+}
+
 export async function downloadLanguageAudio(
   languageCode: string,
   options?: {
@@ -626,18 +645,21 @@ export async function downloadLanguageAudio(
     signal?: AbortSignal;
   },
 ): Promise<DownloadOutcome> {
-  const books = await fetchLanguageAudioBooks(languageCode);
-  if (books.length === 0) {
+  const manifests = await fetchLanguageAudioManifests(languageCode);
+  if (manifests.size === 0) {
     throw new Error('No audio available to download for this language');
   }
 
-  const pendingBooks: Pick<AudioBookManifest, 'bookSlug' | 'bookName'>[] = [];
-  for (const book of books) {
+  const pendingBooks: AudioBookManifest[] = [];
+  const sortedManifests = [...manifests.values()].sort((a, b) =>
+    a.bookSlug.localeCompare(b.bookSlug),
+  );
+  for (const manifest of sortedManifests) {
     if (options?.signal?.aborted) {
       return DOWNLOAD_CANCELLED;
     }
-    if (!(await isBookAudioDownloaded(languageCode, book.bookSlug))) {
-      pendingBooks.push(book);
+    if (!(await isBookAudioDownloaded(languageCode, manifest.bookSlug))) {
+      pendingBooks.push(manifest);
     }
   }
 
@@ -646,38 +668,81 @@ export async function downloadLanguageAudio(
     return DOWNLOAD_COMPLETED;
   }
 
+  const concurrency = audioBookDownloadConcurrency();
+  // Books checked one at a time can each fit while all of them together do not.
+  if (concurrency > 1) {
+    await ensureOfflineRootExists();
+    const missingBytes = pendingBooks.reduce(
+      (sum, manifest) => sum + sumMissingChapterBytes(languageCode, manifest),
+      0,
+    );
+    if (missingBytes > Paths.availableDiskSpace) {
+      throw outOfStorageError();
+    }
+  }
+
+  // Aborts the books still running once the disk is full: they would only fail the same way.
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  options?.signal?.addEventListener('abort', abort, { once: true });
+  if (options?.signal?.aborted) {
+    abort();
+  }
+
   const failedBookSlugs: string[] = [];
+  let outOfStorage: unknown = null;
+  // Each book counts equally, as when they ran one after another.
+  const progressByBook = new Array<number>(pendingBooks.length).fill(0);
+  let lastReportedPercent = -1;
+  const setBookProgress = (index: number, progress: number) => {
+    progressByBook[index] = progress;
+    const overall = averageProgress(progressByBook);
+    const percent = Math.floor(overall * 100);
+    if (percent === lastReportedPercent) return;
+    lastReportedPercent = percent;
+    options?.onProgress?.(overall);
+  };
 
-  for (let index = 0; index < pendingBooks.length; index++) {
-    if (options?.signal?.aborted) {
-      break;
-    }
-
-    const book = pendingBooks[index]!;
-    try {
-      await downloadBookAudio(languageCode, book.bookSlug, {
-        signal: options?.signal,
-        onProgress: (bookProgress) => {
-          const overall = (index + bookProgress) / pendingBooks.length;
-          options?.onProgress?.(overall);
-        },
-      });
-    } catch (err) {
-      if (isAbortError(err)) {
-        break;
-      }
-      // Every later book would fail the same way.
-      if (isOutOfStorageError(err)) {
-        throw err;
+  try {
+    await runWithConcurrency(pendingBooks, concurrency, async (manifest, index) => {
+      if (controller.signal.aborted) {
+        return;
       }
 
-      console.warn('[offline-audio] book download failed', {
-        languageCode,
-        bookSlug: book.bookSlug,
-        err,
-      });
-      failedBookSlugs.push(book.bookSlug);
-    }
+      try {
+        const outcome = await downloadBookAudio(languageCode, manifest.bookSlug, {
+          signal: controller.signal,
+          manifest,
+          onProgress: (bookProgress) => setBookProgress(index, bookProgress),
+        });
+        // A book with every chapter already on disk reports no progress of its own.
+        if (outcome.status === 'completed') {
+          setBookProgress(index, 1);
+        }
+      } catch (err) {
+        if (isAbortError(err)) {
+          return;
+        }
+        if (isOutOfStorageError(err)) {
+          outOfStorage ??= err;
+          abort();
+          return;
+        }
+
+        console.warn('[offline-audio] book download failed', {
+          languageCode,
+          bookSlug: manifest.bookSlug,
+          err,
+        });
+        failedBookSlugs.push(manifest.bookSlug);
+      }
+    });
+  } finally {
+    options?.signal?.removeEventListener('abort', abort);
+  }
+
+  if (outOfStorage) {
+    throw outOfStorage;
   }
 
   if (options?.signal?.aborted) {
