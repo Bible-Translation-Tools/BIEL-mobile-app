@@ -123,6 +123,7 @@
       "downloadingAudio": "{{name}} (ऑडियो) डाउनलोड हो रहा है",
       "downloadingMultiple": "{{count}} पुस्तकें डाउनलोड हो रही हैं",
       "progress": "{{percent}}%",
+      "inBackground": "बैकग्राउंड में डाउनलोड हो रहा है",
       "complete": "{{name}} डाउनलोड हो गया",
       "failed": "{{name}} डाउनलोड विफल"
     },

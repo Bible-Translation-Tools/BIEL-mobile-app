@@ -123,6 +123,7 @@
       "downloadingAudio": "正在下载 {{name}}（音频）",
       "downloadingMultiple": "正在下载 {{count}} 本书",
       "progress": "{{percent}}%",
+      "inBackground": "正在后台下载",
       "complete": "{{name}} 已下载",
       "failed": "{{name}} 下载失败"
     },

@@ -127,6 +127,7 @@
       "downloadingAudio": "Загрузка {{name}} (аудио)",
       "downloadingMultiple": "Загрузка {{count}} книг",
       "progress": "{{percent}}%",
+      "inBackground": "Загрузка в фоновом режиме",
       "complete": "{{name}} загружено",
       "failed": "Не удалось загрузить {{name}}"
     },

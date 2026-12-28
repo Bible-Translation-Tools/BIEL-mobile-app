@@ -123,6 +123,7 @@
       "downloadingAudio": "Mengunduh {{name}} (audio)",
       "downloadingMultiple": "Mengunduh {{count}} buku",
       "progress": "{{percent}}%",
+      "inBackground": "Mengunduh di latar belakang",
       "complete": "{{name}} diunduh",
       "failed": "Unduhan {{name}} gagal"
     },
