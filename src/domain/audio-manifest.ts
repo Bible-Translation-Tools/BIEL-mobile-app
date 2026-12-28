@@ -67,7 +67,10 @@ export function parseBookAudioManifest(
   return { bookName, chapters };
 }
 
-/** Splits a language's catalog audio files into one manifest per normalized book slug. */
+/**
+ * Splits a language's catalog audio files into one manifest per normalized book slug. Books with
+ * no mp3 (some have only wav) are left out: the app cannot play or download them.
+ */
 export function parseLanguageAudioManifests(
   files: readonly AudioFile[],
 ): Map<string, AudioBookManifest> {
@@ -84,6 +87,9 @@ export function parseLanguageAudioManifests(
   const manifests = new Map<string, AudioBookManifest>();
   for (const [bookSlug, bookFiles] of filesByBook) {
     const { bookName, chapters } = parseBookAudioManifest(bookFiles, bookSlug);
+    if (chapters.length === 0) {
+      continue;
+    }
     manifests.set(bookSlug, { bookSlug, bookName, chapters });
   }
 
