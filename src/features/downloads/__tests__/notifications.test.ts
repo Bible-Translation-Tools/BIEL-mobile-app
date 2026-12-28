@@ -41,7 +41,6 @@ const SYNC = {
   book: { slug: 'EXO', name: 'Exodus' },
 } as const;
 
-/** Fresh modules on the given platform, with one Exodus audio download at 8%. */
 async function startDownload(os: 'ios' | 'android') {
   platform.OS = os;
   const notifications = await import('@/features/downloads/notifications');

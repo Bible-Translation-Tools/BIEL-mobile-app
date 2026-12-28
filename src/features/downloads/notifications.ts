@@ -21,7 +21,6 @@ let initialized = false;
 let dismissTimer: ReturnType<typeof setTimeout> | null = null;
 let lastProgressPercent: number | null = null;
 let lastProgressSyncAt = 0;
-/** Title of the "in the background" notification on screen, so it is posted once, not per percent. */
 let backgroundTitle: string | null = null;
 
 function clearDismissTimer() {
@@ -123,7 +122,6 @@ export async function initDownloadNotifications(): Promise<void> {
 
   if (Platform.OS === 'ios') {
     AppState.addEventListener('change', (state) => {
-      // Control Center and the app switcher only make the app inactive; it keeps running.
       if (state === 'inactive' || listActiveDownloadTasks().length === 0) return;
       resetProgressSyncState();
       void syncDownloadNotification();
@@ -148,7 +146,7 @@ export async function syncDownloadNotification(): Promise<void> {
     return;
   }
 
-  // iOS suspends the app in the background while the transfers go on, so a percentage would freeze.
+  // iOS suspends the app in the background, so a percentage would freeze.
   if (Platform.OS === 'ios' && AppState.currentState === 'background') {
     if (backgroundTitle === content.title) return;
     backgroundTitle = content.title;
