@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { catalogApi } from '@/api/catalog';
 import { downloadRenderedContentToFile } from '@/api/content-fetch';
 import {
   getAudioBookRecord,
@@ -8,16 +9,23 @@ import {
   upsertAudioBookWithChapters,
 } from '@/db';
 import { getDb } from '@/db/connection';
+import { parseLanguageAudioManifests } from '@/domain/audio-manifest';
 import { DOWNLOAD_CANCELLED, DOWNLOAD_COMPLETED } from '@/domain/downloads';
 import { toDownloadFailure } from '@/features/downloads/failures';
-import { downloadBookAudio, downloadChapterAudio } from '@/features/downloads/offline-audio';
+import {
+  downloadBookAudio,
+  downloadChapterAudio,
+  downloadLanguageAudio,
+} from '@/features/downloads/offline-audio';
 import { rejectOnAbort } from '@/utils/run-with-concurrency';
 
 /** Fake disk: file uri → byte size. */
 const disk = new Map<string, number>();
 let freeBytes = Number.POSITIVE_INFINITY;
+let manifestChapters = [1, 2, 3];
 
-const { writeFakeFile } = vi.hoisted(() => ({
+const { platform, writeFakeFile } = vi.hoisted(() => ({
+  platform: { OS: 'android' },
   writeFakeFile: async (_url: string, file: { uri: string }) => {
     disk.set(file.uri, 100);
     return 100;
@@ -25,6 +33,7 @@ const { writeFakeFile } = vi.hoisted(() => ({
 }));
 
 vi.mock('react-native', () => ({
+  Platform: platform,
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
 }));
 
@@ -66,6 +75,7 @@ vi.mock('@/api/content-fetch', () => ({
 vi.mock('@/api/catalog', () => ({
   catalogApi: {
     getBookAudioFiles: vi.fn(async () => []),
+    getLanguageAudioFiles: vi.fn(async () => []),
     getChapterAudioFiles: vi.fn(async () => []),
   },
 }));
@@ -73,7 +83,7 @@ vi.mock('@/api/catalog', () => ({
 vi.mock('@/domain/audio-manifest', () => ({
   parseBookAudioManifest: () => ({
     bookName: 'Deuteronomy',
-    chapters: [1, 2, 3].map((chapter) => ({
+    chapters: manifestChapters.map((chapter) => ({
       chapter,
       mp3Url: `https://example.test/${chapter}.mp3`,
       mp3ByteSize: 100,
@@ -164,6 +174,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   disk.clear();
   freeBytes = Number.POSITIVE_INFINITY;
+  manifestChapters = [1, 2, 3];
+  platform.OS = 'android';
   vi.clearAllMocks();
   vi.mocked(downloadRenderedContentToFile).mockImplementation(writeFakeFile);
   const db = await getDb();
@@ -260,6 +272,48 @@ describe('downloadBookAudio saving chapters as they finish', () => {
     } finally {
       await db.execAsync('DROP TRIGGER reject_chapter_3');
     }
+  });
+});
+
+describe('downloadBookAudio chapters in flight', () => {
+  function holdAllMp3s() {
+    const held = Promise.withResolvers<void>();
+    let inFlight = 0;
+    vi.mocked(downloadRenderedContentToFile).mockImplementation(async (url, file) => {
+      if (url.endsWith('.mp3')) {
+        inFlight += 1;
+        await held.promise;
+      }
+      return writeFakeFile(url, file);
+    });
+    return { inFlight: () => inFlight, release: held.resolve };
+  }
+
+  beforeEach(() => {
+    manifestChapters = [1, 2, 3, 4, 5, 6, 7, 8];
+  });
+
+  it('starts every chapter at once on iOS, so they all finish while the app is suspended', async () => {
+    platform.OS = 'ios';
+    const mp3s = holdAllMp3s();
+    const download = downloadBookAudio('en', 'DEU');
+
+    await vi.waitFor(() => expect(mp3s.inFlight()).toBe(8));
+
+    mp3s.release();
+    await expect(download).resolves.toBe(DOWNLOAD_COMPLETED);
+  });
+
+  it('downloads three chapters at a time on Android', async () => {
+    const mp3s = holdAllMp3s();
+    const download = downloadBookAudio('en', 'DEU');
+
+    await vi.waitFor(() => expect(mp3s.inFlight()).toBe(3));
+    await new Promise(setImmediate);
+    expect(mp3s.inFlight()).toBe(3);
+
+    mp3s.release();
+    await expect(download).resolves.toBe(DOWNLOAD_COMPLETED);
   });
 });
 
@@ -365,5 +419,151 @@ describe('downloadBookAudio without enough storage', () => {
     expect(saved.chapters.map((chapter) => chapter.chapterNumber)).toEqual([1, 2]);
     expect(saved.byteSize).toBe(400);
     expect(saved.isComplete).toBe(false);
+  });
+});
+
+describe('downloadLanguageAudio', () => {
+  function twoBooks() {
+    const book = (bookSlug: string, bookName: string) => ({
+      bookSlug,
+      bookName,
+      chapters: [1, 2, 3].map((chapter) => ({
+        chapter,
+        mp3Url: `https://example.test/${bookSlug}/${chapter}.mp3`,
+        mp3ByteSize: 100,
+        cueUrl: `https://example.test/${bookSlug}/${chapter}.cue`,
+        cueByteSize: 10,
+      })),
+    });
+    vi.mocked(parseLanguageAudioManifests).mockReturnValue(
+      new Map([
+        ['RUT', book('RUT', 'Ruth')],
+        ['JOL', book('JOL', 'Joel')],
+      ]),
+    );
+  }
+
+  function holdAllMp3s() {
+    const held = Promise.withResolvers<void>();
+    const inFlight: string[] = [];
+    vi.mocked(downloadRenderedContentToFile).mockImplementation(async (url, file, options) => {
+      if (url.endsWith('.mp3')) {
+        inFlight.push(url.replace('https://example.test/', ''));
+        await rejectOnAbort(held.promise, options?.signal);
+      }
+      return writeFakeFile(url, file);
+    });
+    return { inFlight, release: held.resolve };
+  }
+
+  async function savedBooks() {
+    return Promise.all(
+      ['JOL', 'RUT'].map(async (slug) => ({
+        slug,
+        isComplete: (await getAudioBookRecord('en', slug))?.isComplete ?? false,
+        chapters: (await listAudioChaptersForBook('en', slug)).length,
+      })),
+    );
+  }
+
+  beforeEach(() => {
+    twoBooks();
+  });
+
+  it('starts every chapter of every book at once on iOS, without fetching each book', async () => {
+    platform.OS = 'ios';
+    const mp3s = holdAllMp3s();
+    const download = downloadLanguageAudio('en');
+
+    await vi.waitFor(() => expect(mp3s.inFlight).toHaveLength(6));
+    expect(catalogApi.getBookAudioFiles).not.toHaveBeenCalled();
+
+    mp3s.release();
+    await expect(download).resolves.toBe(DOWNLOAD_COMPLETED);
+    expect(await savedBooks()).toEqual([
+      { slug: 'JOL', isComplete: true, chapters: 3 },
+      { slug: 'RUT', isComplete: true, chapters: 3 },
+    ]);
+  });
+
+  it('downloads one book at a time on Android', async () => {
+    const mp3s = holdAllMp3s();
+    const download = downloadLanguageAudio('en');
+
+    await vi.waitFor(() => expect(mp3s.inFlight).toHaveLength(3));
+    await new Promise(setImmediate);
+    expect(mp3s.inFlight.every((url) => url.startsWith('JOL/'))).toBe(true);
+
+    mp3s.release();
+    await expect(download).resolves.toBe(DOWNLOAD_COMPLETED);
+  });
+
+  it('reports progress up to done when a book was already on disk', async () => {
+    for (const chapter of [1, 2, 3]) {
+      disk.set(`JOL/${chapter}.mp3`, 100);
+    }
+    const progress: number[] = [];
+
+    await downloadLanguageAudio('en', { onProgress: (value) => progress.push(value) });
+
+    expect(progress.at(-1)).toBe(1);
+    expect(progress).toEqual([...progress].sort((a, b) => a - b));
+  });
+
+  it('on iOS, fails as out of storage before fetching when the books fit one by one but not together', async () => {
+    platform.OS = 'ios';
+    // Each book needs 300 bytes.
+    freeBytes = 450;
+
+    const failure = await downloadLanguageAudio('en').catch(toDownloadFailure);
+
+    expect(failure).toEqual({ reason: 'out-of-storage' });
+    expect(downloadRenderedContentToFile).not.toHaveBeenCalled();
+  });
+
+  it('cancels the other books once the disk fills', async () => {
+    platform.OS = 'ios';
+    const held = Promise.withResolvers<void>();
+    vi.mocked(downloadRenderedContentToFile).mockImplementation(async (url, file, options) => {
+      if (url.endsWith('RUT/1.mp3')) {
+        throw new Error('write failed: ENOSPC (No space left on device)');
+      }
+      if (url.includes('/JOL/') && url.endsWith('.mp3')) {
+        await rejectOnAbort(held.promise, options?.signal);
+      }
+      return writeFakeFile(url, file);
+    });
+
+    const failure = await downloadLanguageAudio('en').catch(toDownloadFailure);
+
+    expect(failure).toEqual({ reason: 'out-of-storage' });
+    expect(await savedBooks()).toEqual([
+      { slug: 'JOL', isComplete: false, chapters: 0 },
+      { slug: 'RUT', isComplete: false, chapters: 2 },
+    ]);
+  });
+
+  it('keeps the finished chapters of every book when cancelled', async () => {
+    platform.OS = 'ios';
+    const held = Promise.withResolvers<void>();
+    vi.mocked(downloadRenderedContentToFile).mockImplementation(async (url, file, options) => {
+      if (url.endsWith('/3.mp3')) {
+        await rejectOnAbort(held.promise, options?.signal);
+      }
+      return writeFakeFile(url, file);
+    });
+    const controller = new AbortController();
+    const download = downloadLanguageAudio('en', { signal: controller.signal });
+    await vi.waitFor(async () =>
+      expect((await savedBooks()).map((book) => book.chapters)).toEqual([2, 2]),
+    );
+
+    controller.abort();
+
+    await expect(download).resolves.toBe(DOWNLOAD_CANCELLED);
+    expect(await savedBooks()).toEqual([
+      { slug: 'JOL', isComplete: false, chapters: 2 },
+      { slug: 'RUT', isComplete: false, chapters: 2 },
+    ]);
   });
 });

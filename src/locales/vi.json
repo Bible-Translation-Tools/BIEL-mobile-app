@@ -123,6 +123,7 @@
       "downloadingAudio": "Đang tải xuống {{name}} (âm thanh)",
       "downloadingMultiple": "Đang tải xuống {{count}} sách",
       "progress": "{{percent}}%",
+      "inBackground": "Đang tải xuống trong nền",
       "complete": "Đã tải xuống {{name}}",
       "failed": "Tải xuống {{name}} thất bại"
     },
