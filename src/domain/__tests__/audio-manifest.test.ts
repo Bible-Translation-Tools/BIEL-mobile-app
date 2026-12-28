@@ -72,4 +72,13 @@ describe('parseLanguageAudioManifests', () => {
     expect(manifests.get('GEN')?.chapters.map((chapter) => chapter.chapter)).toEqual([1, 2]);
     expect(manifests.get('EXO')?.bookName).toBe('Exodus');
   });
+
+  it('leaves out books that have no mp3', () => {
+    const manifests = parseLanguageAudioManifests([
+      audioFile({ bookSlug: 'TIT', chapter: 1 }),
+      audioFile({ bookSlug: 'ACT', chapter: 1, fileType: 'wav', url: '1.wav' }),
+    ]);
+
+    expect([...manifests.keys()]).toEqual(['TIT']);
+  });
 });
