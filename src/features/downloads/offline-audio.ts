@@ -45,12 +45,7 @@ import { createAbortError, isAbortError, runWithConcurrency } from '@/utils/run-
 
 import { isOutOfStorageError, missingAudioChaptersError, outOfStorageError } from './failures';
 
-/**
- * Chapters downloaded at once. On iOS the transfers run in a background URLSession that keeps
- * going while the app is suspended, but JavaScript can't start more until the app runs again, so
- * every chapter is handed to iOS up front; iOS limits how many run at once per server. Android
- * keeps the app running in the background, so it downloads a few at a time.
- */
+/** iOS can't start more chapters once the app is suspended, so it gets them all up front. */
 function audioChapterDownloadConcurrency(): number {
   return Platform.OS === 'ios' ? Infinity : 3;
 }

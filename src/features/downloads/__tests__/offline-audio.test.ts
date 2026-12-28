@@ -276,7 +276,6 @@ describe('downloadBookAudio saving chapters as they finish', () => {
 });
 
 describe('downloadBookAudio chapters in flight', () => {
-  /** Holds every mp3 until released; returns how many are in flight. */
   function holdAllMp3s() {
     const held = Promise.withResolvers<void>();
     let inFlight = 0;
