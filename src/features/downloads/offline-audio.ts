@@ -50,10 +50,6 @@ function audioChapterDownloadConcurrency(): number {
   return Platform.OS === 'ios' ? Infinity : 3;
 }
 
-/**
- * Books downloaded at once in a language download. On iOS every book starts up front, for the
- * same reason as its chapters: once the app is suspended, nothing starts the next book.
- */
 function audioBookDownloadConcurrency(): number {
   return Platform.OS === 'ios' ? Infinity : 1;
 }
@@ -442,7 +438,7 @@ export async function downloadBookAudio(
   options?: {
     onProgress?: DownloadProgressCallback;
     signal?: AbortSignal;
-    /** The book's manifest when the caller already has it, as a language download does. */
+    /** Skips fetching the manifest. */
     manifest?: AudioBookManifest;
   },
 ): Promise<DownloadOutcome> {
@@ -624,7 +620,6 @@ export async function getLanguageAudioTotalBytes(languageCode: string): Promise<
   return total;
 }
 
-/** Bytes of the manifest chapters whose mp3 is not on disk yet. */
 function sumMissingChapterBytes(languageCode: string, manifest: AudioBookManifest): number {
   return sumManifestBytes(
     manifest.chapters.filter(
@@ -664,7 +659,7 @@ export async function downloadLanguageAudio(
   }
 
   const concurrency = audioBookDownloadConcurrency();
-  // Books checked one at a time can each fit while all of them together do not.
+  // Each book may fit on its own but not all together.
   if (concurrency > 1) {
     await ensureOfflineRootExists();
     const missingBytes = pendingBooks.reduce(
@@ -676,7 +671,7 @@ export async function downloadLanguageAudio(
     }
   }
 
-  // Aborts the books still running once the disk is full: they would only fail the same way.
+  // Also stops the other books when the disk is full.
   const controller = new AbortController();
   const abort = () => controller.abort();
   options?.signal?.addEventListener('abort', abort, { once: true });
@@ -686,7 +681,6 @@ export async function downloadLanguageAudio(
 
   const failedBookSlugs: string[] = [];
   let outOfStorage: unknown = null;
-  // Each book counts equally, as when they ran one after another.
   const progressByBook = new Array<number>(pendingBooks.length).fill(0);
   let lastReportedPercent = -1;
   const setBookProgress = (index: number, progress: number) => {
@@ -710,7 +704,7 @@ export async function downloadLanguageAudio(
           manifest,
           onProgress: (bookProgress) => setBookProgress(index, bookProgress),
         });
-        // A book with every chapter already on disk reports no progress of its own.
+        // A book already on disk reports no progress.
         if (outcome.status === 'completed') {
           setBookProgress(index, 1);
         }
