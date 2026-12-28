@@ -276,7 +276,6 @@ describe('downloadBookAudio saving chapters as they finish', () => {
 });
 
 describe('downloadBookAudio chapters in flight', () => {
-  /** Holds every mp3 until released; returns how many are in flight. */
   function holdAllMp3s() {
     const held = Promise.withResolvers<void>();
     let inFlight = 0;
@@ -424,7 +423,6 @@ describe('downloadBookAudio without enough storage', () => {
 });
 
 describe('downloadLanguageAudio', () => {
-  /** Two books of three chapters, each mp3 and cue 100 bytes on the fake disk. */
   function twoBooks() {
     const book = (bookSlug: string, bookName: string) => ({
       bookSlug,
@@ -445,7 +443,6 @@ describe('downloadLanguageAudio', () => {
     );
   }
 
-  /** Holds every mp3 until released; tracks which are in flight. */
   function holdAllMp3s() {
     const held = Promise.withResolvers<void>();
     const inFlight: string[] = [];
@@ -515,7 +512,7 @@ describe('downloadLanguageAudio', () => {
 
   it('on iOS, fails as out of storage before fetching when the books fit one by one but not together', async () => {
     platform.OS = 'ios';
-    // Each book is 300 bytes of mp3; both together are 600.
+    // Each book needs 300 bytes.
     freeBytes = 450;
 
     const failure = await downloadLanguageAudio('en').catch(toDownloadFailure);
