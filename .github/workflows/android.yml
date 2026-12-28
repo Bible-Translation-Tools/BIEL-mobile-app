@@ -6,6 +6,44 @@ on:
   workflow_dispatch:
 
 jobs:
+  checks:
+    runs-on: ubuntu-latest
+
+    env:
+      # pnpm/action-setup is a node20 action
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test
+        run: pnpm test
+
+      # `!cancelled()` runs a check even when an earlier one failed.
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: pnpm lint
+
+      - name: Type check
+        if: ${{ !cancelled() }}
+        run: |
+          # Generates the git-ignored expo-env.d.ts, which declares CSS imports.
+          pnpm exec expo customize tsconfig.json
+          pnpm exec tsc --noEmit
+
   build:
     runs-on: ubuntu-latest
 
